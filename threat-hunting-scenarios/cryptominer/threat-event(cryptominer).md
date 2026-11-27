@@ -1,45 +1,17 @@
 # Threat Event (Unauthorized Cryptominer Installation)
-**Malicious Cryptominer Installation and Use**
+**Simulated cryptominer behavior and persistence**
+
+This authorized laboratory exercise uses the repository's `fake-miner` test program. The [source](./fake-miner.c) states that no actual mining occurs; it generates network and registry activity for investigation. Use only in an isolated, authorized lab.
 
 ---
 
-## Steps the "Bad Actor" Took to Create Logs and IoCs:
+## Laboratory scenario and expected evidence
 
-1. **Download Cryptominer Using Built-In Tools**  
-   - The attacker uses a legitimate Windows utility (e.g., `bitsadmin.exe`) to stealthily download a cryptominer binary (`fake-miner.exe`) from a malicious URL (e.g., `https://github.com/clayhickman/portfolio/raw/refs/heads/main/threat-hunting-scenarios/cryptominer/fake-miner.exe`) directly onto the VM.  
-   - This download can generate **DeviceFileEvents** logs.
+The scenario models download and renaming of a test executable, process execution, possible scheduled-task or registry-based persistence, outbound connections to a simulated mining destination, and possible cleanup or log-clearing activity.
 
-2. **Rename and Move the Cryptominer**  
-   - After downloading, the file might be renamed to something less suspicious (e.g., `systemupdate.exe`) and moved into a hidden or system-like directory:  
-     ```powershell
-     Rename-Item .\miner.exe systemupdate.exe  
-     Move-Item .\systemupdate.exe "C:\Users\<User>\AppData\Local\Temp\systemupdate.exe"
-     ```
-   - These actions also appear in **DeviceFileEvents**.
+Investigators should correlate file, process, network and registry telemetry, distinguish attempted actions from completed actions, and avoid treating a port number, filename or resource usage alone as proof of cryptomining.
 
-3. **Execute the Cryptominer**  
-   - The attacker (or a malicious script) executes `systemupdate.exe` (the renamed miner).  
-   - This event shows in **DeviceProcessEvents** with a suspicious command line referencing a location like `C:\Users\<User>\AppData\Local\Temp\systemupdate.exe`.
-
-4. **Persistence (Optional)**  
-   - The attacker creates a scheduled task or modifies a registry Run key to start `systemupdate.exe` automatically on reboot:
-     ```powershell
-     schtasks /create /tn "SystemUpdate" /tr "C:\Users\<User>\AppData\Local\Temp\systemupdate.exe" /sc onlogon
-     ```
-   - This can appear in **DeviceProcessEvents** (e.g., `schtasks.exe`) or **DeviceRegistryEvents** if registry keys are modified.
-
-5. **Cryptominer Network Traffic**  
-   - Once running, the cryptominer may connect to a mining pool on specific ports (e.g., 3333, 4444, 5555).  
-   - These outbound connections are logged in **DeviceNetworkEvents**.
-
-6. **Cleanup and Evasion**  
-   - The attacker may delete original files (`miner.exe`) or logs to evade detection, generating file deletion logs in **DeviceFileEvents**.
-     ```powershell
-     wevtutil cl Application
-     wevtutil cl Security
-     wevtutil cl System
-     ```
-
+The original queries below are exploratory examples, not validated production detection rules.
 ---
 
 ## Tables Used to Detect IoCs:
@@ -47,20 +19,20 @@
 | **Parameter**       | **Description**                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------|
 | **Name**            | DeviceFileEvents                                                                                      |
-| **Info**            | [DeviceFileEvents Table Docs](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceinfo-table) |
+| **Info**            | [DeviceFileEvents Table Docs](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table) |
 | **Purpose**         | Tracks downloading, renaming, moving, and deleting of cryptominer files.                              |
 
 | **Parameter**       | **Description**                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------|
 | **Name**            | DeviceProcessEvents                                                                                   |
-| **Info**            | [DeviceProcessEvents Table Docs](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceinfo-table) |
+| **Info**            | [DeviceProcessEvents Table Docs](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table) |
 | **Purpose**         | Logs execution of the cryptominer and utilities used to set persistence (e.g., `schtasks.exe`).       |
 
 | **Parameter**       | **Description**                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------|
 | **Name**            | DeviceNetworkEvents                                                                                   |
 | **Info**            | [DeviceNetworkEvents Table Docs](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table) |
-| **Purpose**         | Detects mining pool connections from the cryptominer (`systemupdate.exe`).                            |
+| **Purpose**         | Identifies network activity associated with the test executable (`systemupdate.exe`).                            |
 
 | **Parameter**       | **Description**                                                                                       |
 |---------------------|-------------------------------------------------------------------------------------------------------|
@@ -109,13 +81,12 @@ DeviceRegistryEvents
 
 ## Created By:
 - **Author Name**: Clay Hickman  
-- **Author Contact**: https://www.linkedin.com/in/clay-h-980ba5262
+- **Author Contact**: https://www.linkedin.com/in/clay-hickman
 - **Date**: March 09, 2025
 
-## Validated By:
-- **Reviewer Name**:  
-- **Reviewer Contact**:  
-- **Validation Date**:  
+## Review status
+
+Original laboratory telemetry has not been independently validated during this editorial revision.
 
 ---
 
@@ -125,7 +96,13 @@ DeviceRegistryEvents
 
 ---
 
+## Related report
+
+[Investigation report](./threat-report%28cryptominer%29.md)
+
 ## Revision History:
 | **Version** | **Changes**                            | **Date**         | **Modified By** |
 |-------------|----------------------------------------|------------------|-----------------|
 | 1.0         | Initial draft                          | `March 09, 2025` | `Clay Hickman`  |
+
+*Editorial revision (November 27, 2026): AI-assisted clarification of scope, evidence and presentation. Original lab work and query examples remain attributable to the author; no new telemetry was collected or queries re-run.*
