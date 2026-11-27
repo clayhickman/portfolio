@@ -1,21 +1,7 @@
-```lua
-            /\     /\
-           {  `---'  }        Mimikatz
-           {  O   O  }  "I can haz your LSASS secrets?"
-           ~~>  V  <~~
-            \  \|/  /
-             `-----'____
-             /     \    \_
-            {       }\  )_\_   _
-            |  \_/  |/ /  \_\_( )
-             \__/  /(_E     \__/
-               (  /
-                MM
-
-```
-
 # Threat Hunt Report (Credential Dumping with Mimikatz)
-**Unauthorized Execution of Mimikatz**
+**Simulated enterprise investigation | Microsoft Defender for Endpoint**
+
+> Scope: authorized cyber-range exercise. Findings reflect the original recorded telemetry. The embedded screenshots and original event records have not been independently inspected during this editorial revision.
 
 ## Platforms and Languages Leveraged
 - Windows 10 Virtual Machines (Microsoft Azure)
@@ -23,7 +9,7 @@
 - Kusto Query Language (KQL)
 
 ## Scenario:
-During a routine security review, the SOC team received indicators that Mimikatz had been downloaded and executed in the environment. Potential use of Mimikatz poses a significant threat, as it can extract credentials from memory (LSASS), leading to privilege escalation and lateral movement across the domain. Additionally, suspicious commands have been ran that would indicate that an individual is attempting to cover their tracks. The goal is to detect and determine the intention behind any Mimikatz usage. Report any findings to management.
+During a routine security review, the SOC team received indicators that Mimikatz had been downloaded and executed in the environment. Potential use of Mimikatz poses a significant threat, as it can extract credentials from memory (LSASS), leading to privilege escalation and lateral movement across the domain. Additionally, suspicious commands have been run that would indicate that an individual is attempting to cover their tracks. The goal is to detect and determine the intention behind any Mimikatz usage. Report any findings to management.
 
 ---
 
@@ -38,7 +24,7 @@ During a routine security review, the SOC team received indicators that Mimikatz
 
 ### 1. Searched the `DeviceFileEvents` table for Mimikatz
 
-Searched for any instances of Mimikatz being downloaded onto the device, and discovered that at `2025-03-01T22:37:51.0340907Z` the user "cmh-cyber" had initiated the download of "mimikatz-main.zip". At `2025-03-02T00:30:51.3210787Z` the "mimikatz-main.zip" file was extracted into `C:\Users\cmh-cyber\AppData\Local\Temp`. After extraction, it appears that the "mimikatz.exe" executable was renamed to "mimi64.exe" at `2025-03-02T00:31:13.4321249Z` in an attempt to evade basic signature-based detections.
+Searched for any instances of Mimikatz being downloaded onto the device, and discovered that at `2025-03-01T22:37:51.0340907Z` the user "cmh-cyber" had initiated the download of "mimikatz-main.zip". At `2025-03-02T00:30:51.3210787Z` the "mimikatz-main.zip" file was extracted into `C:\Users\cmh-cyber\AppData\Local\Temp`. After extraction, it appears that the "mimikatz.exe" executable was renamed to "mimi64.exe" at `2025-03-02T00:31:13.4321249Z` consistent with possible filename-based evasion.
 
 **Query used to locate event:**
 
@@ -57,7 +43,7 @@ DeviceFileEvents
 
 ### 2. Searched the `DeviceProcessEvents` Table for Mimikatz execution
 
-Searched within the `FileName` field for a value equal to the obfuscated Mimikatz executable "mimi64.exe" and within the `ProcessCommandLine` field for values containing commonly used Mimikatz command options such as "sekurlsa::logonpasswords" and "privilege::debug". At `2025-02-27T18:00:34.050118Z`, the user "cmh-cyber" successfully executed the Mimikatz command.
+Searched within the `FileName` field for a value equal to the obfuscated Mimikatz executable "mimi64.exe" and within the `ProcessCommandLine` field for values containing commonly used Mimikatz command options such as "sekurlsa::logonpasswords" and "privilege::debug". At `2025-02-27T18:00:34.050118Z`, the original report records a process event associated with Mimikatz under the account `cmh-cyber`. This timestamp precedes the later download and rename events. Their relationship requires verification; process execution alone does not establish successful credential extraction.
 
 **Query used to locate events:**
 
@@ -74,7 +60,7 @@ DeviceProcessEvents
 
 ### 3. Searched the `DeviceProcessEvents` Table for exfiltration activity
 
-Searched for any potential exfiltration activity within the `ProcessCommandLine` field by suspected keywords and file extension types. At `2025-03-02T01:43:25.6836023Z`, an attempt was to secure copy (scp) a file named "creddump.txt" to a remote host at `192.168.0.1` made by user "cmh-cyber".
+Searched for any potential exfiltration activity within the `ProcessCommandLine` field by suspected keywords and file extension types. At `2025-03-02T01:43:25.6836023Z`, an attempt was made to securely copy (scp) a file named "creddump.txt" to a remote host at `192.168.0.1` made by user "cmh-cyber".
 
 **Query used to locate events:**
 
@@ -91,7 +77,7 @@ DeviceProcessEvents
 
 ### 4. Searched the `DeviceNetworkEvents` Table for exfiltration activity
 
-Searched for network activity at `2025-03-02T01:43:25.6836023Z` to determine the result of the secure copy attempt that was made, and discovered that the connection had failed.
+Searched for network activity at `2025-03-02T01:43:25.6836023Z` to determine the result of the secure copy attempt that was made, and identified a failed connection to that destination. This establishes the outcome of the observed connection, not the absence of other transfers.
 
 **Query used to locate event:**
 
@@ -108,7 +94,7 @@ DeviceNetworkEvents
 
 ### 5. Search `DeviceProcessEvents` for any post-exfiltration activity
 
-Searched for any activity after `2025-03-02T01:43:25.6836023Z` within the `ProcessCommandLine` field that would indicate the actor had made an attempt to clear their tracks post-exfiltration. At `2025-03-02T01:44:39.019939Z`, we see three wevtutil commands being executed by user "cmh-cyber" to clear the Application, Security and System logs respectfully.
+Searched for any activity after `2025-03-02T01:43:25.6836023Z` within the `ProcessCommandLine` field that would indicate the actor had made an attempt to clear their tracks post-exfiltration. At `2025-03-02T01:44:39.019939Z`, we see three wevtutil commands being executed by user "cmh-cyber" referencing the Application, Security and System logs, respectively. Successful log clearing requires separate corroboration.
 
 ***Query used to locate events:***
 
@@ -125,7 +111,7 @@ DeviceProcessEvents
 
 ### 6. Search `DeviceFileEvents` for further post-exfiltration activity
 
-Searched for any evidence of file deletion after `2025-03-02T01:43:25.6836023Z`. At `2025-03-02T01:44:28.1926134Z`, the file `ConsoleHost_history.txt` (which logs PowerShell command history on a per-user basis) was deleted by user "cmh-cyber", which suggests an attempt was made by the user to further cover their tracks.
+Searched for any evidence of file deletion after `2025-03-02T01:43:25.6836023Z`. At `2025-03-02T01:44:28.1926134Z`, the file `ConsoleHost_history.txt` (which logs PowerShell command history on a per-user basis) was deleted by user "cmh-cyber", which is consistent with possible removal of command-history evidence.
 
 **Query used to locate events:**
 
@@ -142,28 +128,30 @@ DeviceFileEvents
 
 ---
 
-## Chronological Events
+## Recorded events (UTC)
 
-### 1. File Download - Mimikatz Installer
+The original execution timestamp is retained. It predates the reported download and rename, so a continuous sequence cannot be established without reviewing the source events. The narrative also uses both `mimikatz-main.zip` and `mimikatz-master.zip`; verify the original filename before treating either as a confirmed indicator.
+
+### 1. Process Execution - Mimikatz Execution
+- **Timestamp:** `2025-02-27T18:00:34.050118Z`
+- **Event:** The user "cmh-cyber" was associated with execution of `mimi64.exe`; the command referenced a credential-dump operation and output file. Successful extraction is unverified
+- **Action:** Process execution detected.
+- **Command:** `mimi64.exe "privilege::debug" "sekurlsa::logonpasswords" "exit" > C:\Users\<User>\AppData\Local\Temp\creddump.txt`
+- **File Path:** `C:\Users\cmh-cyber\AppData\Local\Temp\creddump.txt`
+  
+### 2. File Download - Mimikatz Installer
 - **Timestamp:** `2025-03-01T22:37:51.0340907Z`
 - **Event:** The user "cmh-cyber" downloaded a file named "mimikatz-master.zip" to the Downloads folder.
 - **Action:** File download detected.
 - **File Path:** `C:\Users\cmh-cyber\Downloads\mimikatz-master.zip`
   
-### 2. File Creation - Mimikatz Executable Extraction and Rename
+### 3. File Creation - Mimikatz Executable Extraction and Rename
 - **Timestamp:**
   - `2025-03-02T00:30:51.3210787Z` - `Mimikatz` extracted.
   - `2025-03-02T00:31:13.4321249Z` - `mimikatz.exe` renamed to `mimi64.exe`
 - **Event:** The user "cmh-cyber" extracted a file named "mimikatz-master.zip" to `C:\Users\cmh-cyber\AppData\Local\Temp`, and the executable mimikatz.exe was renamed to mimi64.exe.
 - **Action:** File creation detected.
 - **File Path:** `C:\Users\cmh-cyber\AppData\Local\Temp\mimikatz\x64\mimi64.exe`
-  
-### 3. Process Execution - Mimikatz Execution
-- **Timestamp:** `2025-02-27T18:00:34.050118Z`
-- **Event:** The user "cmh-cyber" ran the "mimi64.exe" executable successfully, and dumped credentials from LSASS into a file named "creddump.txt"
-- **Action:** Process execution detected.
-- **Command:** `mimi64.exe "privilege::debug" "sekurlsa::logonpasswords" "exit" > C:\Users\<User>\AppData\Local\Temp\creddump.txt`
-- **File Path:** `C:\Users\cmh-cyber\AppData\Local\Temp\creddump.txt`
   
 ### 4. Data Exfiltration - Secure Copy to Remote Host
 - **Timestamp:** `2025-03-02T01:43:25.6836023Z`
@@ -174,11 +162,11 @@ DeviceFileEvents
 ### 5. Anti-Forensics - Removal of Logs
 - **Timestamps:**
   - `2025-03-02T01:44:28.1926195Z` - `ConsoleHost_history.txt` removed.
-  - `2025-03-02T01:44:39.019939Z` - `Application` log cleared.
-  - `2025-03-02T01:44:47.4380341Z` - `Security` log cleared.
-  - `2025-03-02T01:44:55.9288889Z` - `System` log created.
-- **Event:** The user "cmh-cyber" performed anti-forensic activities by clearing logs through a sequence of "wevtutil cl ..." commands and the removal of "ConsoleHost_history.txt".
-- **Action:** Log and console history deletion detected.
+  - `2025-03-02T01:44:39.019939Z` - `Application` log clearing command recorded.
+  - `2025-03-02T01:44:47.4380341Z` - `Security` log clearing command recorded.
+  - `2025-03-02T01:44:55.9288889Z` - `System` log clearing command recorded.
+- **Event:** The user "cmh-cyber" showed behavior consistent with anti-forensics through a sequence of "wevtutil cl ..." commands and the removal of "ConsoleHost_history.txt".
+- **Action:** Log-clearing commands and console history deletion recorded.
 - **Commands:**
   - `wevtutil cl Application`
   - `wevtutil cl Security`
@@ -188,33 +176,37 @@ DeviceFileEvents
 
 ## Summary
 
-The user "cmh-cyber" on the "cmh-cyber-vm" device initiated and completed the download of Mimikatz. They proceeded to extact and rename the Mimikatz executable in an attempt to circumvent signature-based detections. After initial staging was completed, the user executed Mimikatz and dumped credentials from LSASS into a file that they then failed to exfiltrate to a remote host. No futher attempts to exfiltrate the dumped credentials were detected, and the user seems to have changed course by focusing on clearing their tracks. Multiple commands were ran to clear logs and remove console history. It's unclear whether Mimikatz was deleted, obfuscated or left on the system for futher use at a later date.
+The recorded telemetry supports suspicious Mimikatz-related file and process activity on `cmh-cyber-vm`, including a renamed executable, a command consistent with attempted credential access, a failed transfer connection, and subsequent log-clearing commands and PowerShell history deletion.
 
----
+The execution timestamp predates the recorded download, so a single continuous attack sequence cannot be established without checking the original event records. Successful credential extraction and any other data transfers are not confirmed by the documented queries. The final disposition of the executable remains unknown.
 
-## Response Taken
-Mimikatz usage was confirmed on the "cmh-cyber-vm" device. The device was isolated, and the user's direct manager was notified for futher action.
+## Response
 
+The original exercise records endpoint isolation and notification of the user's manager. These are lab-context response actions, not verified production incident actions. Whether isolation was performed or represented a simulated response is not established by the supporting documentation.
+
+Recommended follow-up: validate the event chronology; corroborate credential access and transfer outcomes; verify log-clearing results and check for residual artifacts. These are recommendations, not additional steps performed in the original investigation.
 ---
 
 ## Created By:
 - **Author Name**: Clay Hickman
-- **Author Contact**: https://www.linkedin.com/in/clay-h-980ba5262
-- **Date**: February 28, 2025
+- **Author Contact**: https://www.linkedin.com/in/clay-hickman
+- **Date**: February 28, 2025 (original recorded date; predates some documented events and requires verification)
 
-## Validated By:
-- **Reviewer Name**: 
-- **Reviewer Contact**: 
-- **Validation Date**: 
+## Review status
+
+Original laboratory telemetry has not been independently validated during this editorial revision.
 
 ---
 
-## Additional Notes:
-- **None**
+## Related scenario
+
+[Threat event and investigative plan](./threat-event%28mimikatz%29.md)
 
 ---
 
 ## Revision History:
 | **Version** | **Changes**                   | **Date**         | **Modified By**   |
 |-------------|-------------------------------|------------------|-------------------|
-| 1.0         | Initial draft                  | `February  28, 2025`  | `Clay Hickman`   
+| 1.0         | Initial draft                  | `February  28, 2025`  | `Clay Hickman`
+
+*Editorial revision (November 27, 2026): AI-assisted clarification of scope, evidence and presentation. Original lab work, query examples and recorded evidence remain attributable to the author; no new telemetry was collected or queries re-run.*
