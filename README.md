@@ -6,7 +6,6 @@ A collection of practical security investigations, system hardening scripts, and
 
 - [Credential Access — Mimikatz](./threat-hunting-scenarios/mimikatz)
 - [Unauthorized Cryptomining](./threat-hunting-scenarios/cryptominer)
-- [RDP Lateral Movement](./threat-hunting-scenarios/rdp-lateral-movement)
 
 ## System Hardening
 
