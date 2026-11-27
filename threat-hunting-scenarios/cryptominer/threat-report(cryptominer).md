@@ -1,5 +1,7 @@
 # Threat Hunt Report (Unauthorized Cryptominer Usage)
-**Detection of Unauthorized Cryptominer Installation and Use**
+**Simulated cryptominer behavior | Microsoft Defender for Endpoint**
+
+> Scope: authorized cyber-range exercise. The [test program source](./fake-miner.c) explicitly states that no actual mining occurs. This report documents mining-like telemetry rather than an actual cryptomining compromise. Original screenshots and event records have not been independently inspected during this editorial revision.
 
 ---
 
@@ -11,7 +13,7 @@
 ---
 
 ## Scenario:
-A sudden spike in CPU and memory usage was observed on a Windows 10 endpoint in Azure. Management suspects illicit cryptomining activity and wants to proactively hunt for any cryptominer-related files or processes that may be running undetected.
+The exercise scenario begins with a reported spike in CPU and memory usage on a Windows 10 Azure endpoint. The investigative objective is to examine mining-like files, processes, persistence and network activity. The report does not include independent resource-utilization measurements.
 
 ---
 
@@ -27,7 +29,7 @@ A sudden spike in CPU and memory usage was observed on a Windows 10 endpoint in 
 
 ### 1. Searched the `DeviceFileEvents` table for downloaded files
 
-Searched for any instances of cryptomining related files being downloaded onto the `cmh-cyber-vm` device and discovered that at `2025-03-09T17:34:20.1108818Z`, the user `cmh-cyber` had initiated the download of `fake-miner.exe` to `C:\Users\cmh-cyber\AppData\Local\Temp`. At `2025-03-09T17:41:05.7333922Z`, there's evidence that the `fake-miner.exe` file had been renamed to `systemupdate.exe` in an attempt to bypass signature based detection methods and blend in with normal system activity.
+Searched for any instances of cryptomining related files being downloaded onto the `cmh-cyber-vm` device and discovered that at `2025-03-09T17:34:20.1108818Z`, the user `cmh-cyber` had initiated the download of `fake-miner.exe` to `C:\Users\cmh-cyber\AppData\Local\Temp`. At `2025-03-09T17:41:05.7333922Z`, there's evidence that the `fake-miner.exe` file had been renamed to `systemupdate.exe` consistent with possible filename-based masquerading.
 
 **Queries used to locate event:**
 
@@ -56,7 +58,7 @@ DeviceFileEvents
 
 ### 2. Searched the `DeviceProcessEvents` table for cryptomining activity
 
-Digging further into the `DeviceProcessEvents` table, the first thing that's observed is that the user `cmh-cyber` utilized `bitsadmin.exe` as a download method in an attempt to avoid detection and bypass any security restrictions that may have blocked the cryptominer from being downloaded in the first place. At `2025-03-09T19:27:55.2679055Z`, the user `cmh-cyber` had initiated the cryptominer by starting the `systemudpate.exe` process. The user `cmh-cyber` then continues to establish persistence through a `schtask` command that configured a schedule task to execute `systemupdate.exe` every time a logon event is encountered.
+Digging further into the `DeviceProcessEvents` table, the first thing that's observed is that the user `cmh-cyber` utilized `bitsadmin.exe` as a download method. This does not establish that a security restriction was bypassed. At `2025-03-09T19:27:55.2679055Z`, the user `cmh-cyber` had initiated the test executable by starting the `systemupdate.exe` process. The user `cmh-cyber` then issued a scheduled-task command consistent with logon persistence. Successful task registration and subsequent execution require separate confirmation.
 
 **Queries used to locate events:**
 
@@ -84,7 +86,7 @@ DeviceProcessEvents
 
 ### 3. Searched the `DeviceNetworkEvents` for outbound connections related to the cryptominer.
 
-At `2025-03-10T02:11:48.1390195Z`, a outbound connection was made to `192.168.1.100` on port `3333`. This connection was initiated by `systemupdate.exe` which suggests that this connection was being directed at the cryptominer's mining pool.
+At `2025-03-10T02:11:48.1390195Z`, an outbound connection was recorded to `192.168.1.100` on port `3333`. This connection was initiated by `systemupdate.exe` The destination is a private-network address configured in the test program; this is not evidence of contact with a real mining pool.
 
 **Query used to locate event:**
 
@@ -102,7 +104,7 @@ DeviceNetworkEvents
 
 ### 4. Searched the `DeviceRegistryEvents` to check if the cryptominer had created a registry Run key or similar.
 
-The detection of a registry modification event (persistence via the Run or RunOnce registry keys) was detected on the device `cmh-cyber-vm` at `2025-03-10T02:11:27.0935942Z`, where the `FakeMiner` registry key was created under `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`. The registry value persistence mechanism points to the executable `systemupdate.exe`.
+The detection of a registry modification event (persistence via the Run or RunOnce registry keys) was detected on the device `cmh-cyber-vm` at `2025-03-10T02:11:27.0935942Z`, where the `FakeMiner` registry value was recorded under `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`. The registry value persistence mechanism points to the executable `systemupdate.exe`.
 
 **Query used to locate event:**
 
@@ -120,7 +122,7 @@ DeviceRegistryEvents
 
 ### 5. Searched the `DeviceProcessEvents` to find any anti-forensics activity
 
-Searching for High `ProcessIntegrityLevel` events after the registry modification event at `2025-03-10T02:11:27.0935942Z` reveals three `wevtutil` commands intiated by the user `cmh-cyber` at `2025-03-10T02:14:24.1643258Z`, `2025-03-10T02:14:32.2637847Z` and `2025-03-10T02:14:09.8833781Z` respectively which successfully cleared the Application, Security and System event logs. This behavior is associated with anti-forensic techniques used to cover tracks after unauthorized activities, such as malware execution or persistence setup.
+Searching for High `ProcessIntegrityLevel` events after the registry modification event at `2025-03-10T02:11:27.0935942Z` reveals three `wevtutil` commands initiated by the user `cmh-cyber` at `2025-03-10T02:14:24.1643258Z`, `2025-03-10T02:14:32.2637847Z` and `2025-03-10T02:14:09.8833781Z` respectively, referencing the Application, Security and System event logs. These process records establish attempted clearing, not successful clearing of each log. This behavior is associated with anti-forensic techniques used to cover tracks after unauthorized activities, such as malware execution or persistence setup.
 
 **Query used to locate event:**
 
@@ -136,13 +138,13 @@ DeviceProcessEvents
 
 ---
 
-## Chronological Events
+## Recorded events (UTC)
 
 ### 1. File Download - Cryptominer via bitsadmin 
    - Timestamp: `2025-03-09T17:34:20.1108818Z`
-   - Event:  File `fake-miner.exe` downloaded from a GitHub URL to `C:\Users\cmh-cyber\`
+   - Event:  File `fake-miner.exe` downloaded from a GitHub URL to the temporary directory indicated by the recorded download command
    - Action: File download detected.
-   - Filepath: `C:\Users\cmh-cyber\fake-miner.exe`
+   - Destination indicated by the command: `C:\Users\cmh-cyber\AppData\Local\Temp\fake-miner.exe`
    - Command: `bitsadmin  /transfer "Download" /priority normal https://github.com/clayhickman/portfolio/raw/refs/heads/main/threat-hunting-scenarios/cryptominer/fake-miner.exe "C:\Users\cmh-cyber\AppData\Local\Temp\fake-miner.exe"`
 
 
@@ -150,64 +152,72 @@ DeviceProcessEvents
    - Timestamp: `2025-03-09T17:41:05.7333922Z`
    - Event: `fake-miner.exe` renamed to `systemupdate.exe`
    - Action: File rename detected.
-   - Filepath: `C:\Users\cmh-cyber\systemupdate.exe`
+   - Exact rename destination: verify against the original file-event telemetry; the original narrative and timeline list different directories.
 
-### 3. Process Execution - Cryptominer Execution and Scheduled Task Creation* 
+### 3. Process Execution - Cryptominer Execution and Scheduled-task command 
    - Timestamps:
       - `2025-03-09T19:27:55.2679055Z` - `systemupdate.exe` executed.
-      - `2025-03-09T19:36:39.3797145Z` - `schtasks.exe` set up.
-   - Event: `systemupdate.exe` was executed, followed by a `schtasks.exe` command to set up persistence triggered on user logon.
+      - `2025-03-09T19:36:39.3797145Z` - `schtasks.exe` command recorded.
+   - Event: `systemupdate.exe` was executed, followed by a scheduled-task command consistent with logon persistence.
    - Action: Process execution detected.
    - Command:  `schtasks /create /tn SystemUpdate /tr C:\Users\cmh-cyber\AppData\Local\Temp\systemupdate.exe /sc onlogon`
 
 
-### 4. Network Activity - Outbound Connection 
-   - Timestamp: `2025-03-10T02:11:48.1390195Z`
-   - Event: Outbound network connections were made to a mining pool at `192.168.1.100:3333`.
-   - Action: Connection successful.
-
-### 5. Persistence - Registery Key Modification 
+### 4. Persistence - Registry Value Modification 
    - Timestamp: `2025-03-10T02:11:27.0935942Z`
-   - Event: A registery key modification is made to establish persistence via the Run or RunOnce Registry Keys
-   - Action: ... 
+   - Event: A `FakeMiner` Run registry value was recorded pointing to the test executable.
+   - Action: Registry modification recorded. 
 
-### 5. Anti-Forensics - Removal of Logs
+### 5. Network Activity - Outbound Connection 
+   - Timestamp: `2025-03-10T02:11:48.1390195Z`
+   - Event: An outbound connection was recorded to the simulated destination at `192.168.1.100:3333`.
+   - Action: Originally reported as successful; verify the source event's action type.
+
+### 6. Anti-Forensics - Removal of Logs
    - Timestamps:
+      - `2025-03-10T02:14:09.8833781Z` - `System`
       - `2025-03-10T02:14:24.1643258Z` - `Application`
       - `2025-03-10T02:14:32.2637847Z` - `Security`
-      - `2025-03-10T02:14:09.8833781Z` - `System`
-   - Event: Event logs cleared via `wevtutil`.
-   - Action: Log deletion detected.
+   - Event: Event-log clearing commands recorded.
+   - Action: Command execution recorded; log-clearing success unverified.
    - Commands:
-     - `wevtutil cl Applcation`
+     - `wevtutil cl Application`
      - `wevtutil cl Security`
      - `wevtutil cl System`
 
 ---
 
 ## Summary
-Our threat hunt confirmed an unauthorized cryptominer was installed and actively running on the device `cmh-cyber-vm`. The user `cmh-cyber` used `bitsadmin.exe` to download the miner, renamed it to `systemupdate.exe`, and set up persistence using Windows `Scheduled Tasks`. The cryptominer established connections to an external mining pool at `192.168.1.100:3333`, causing elevated CPU usage and unusual network traffic. Once the intial set up was completed, the user `cmh-cyber` conducted a series of anti-forensic actions to cover their tracks.
 
----
+The recorded lab telemetry supports execution of a renamed cryptominer simulator on `cmh-cyber-vm`, a scheduled-task command, a Run registry value modification, an outbound connection to a private lab destination, and commands consistent with event-log clearing.
 
-## Response Taken
-The affected endpoint `cmh-cyber-vm` was isolated from the network to prevent further resource abuse or spread. The suspicious executable `systemupdate.exe` was quarantined and removed. Additional blocking rules and stricter policies on the use of `bitsadmin.exe` were implemented. Management was notified, and a full environmental review to identify any lateral movement or secondary infections is recommended as the next course of action.
+This demonstrates how file, process, network and registry telemetry can be correlated to investigate mining-like behavior and persistence. It does not establish actual mining, contact with a real mining pool, successful log clearing, or a causal link to increased CPU utilization. The test program's source explicitly excludes real mining.
 
+## Response
+
+The original exercise records endpoint isolation, quarantine/removal of the test executable, additional blocking rules and management notification. The documentation does not independently verify which actions were executed versus simulated.
+
+Recommended follow-up: verify task registration and removal, validate the registry value's final state, confirm the network event outcome, check whether logs were successfully cleared, and review other endpoints for related activity. These are recommendations, not additional investigative work already performed.
 ---
 
 ## Created By:
 - **Author Name**: Clay Hickman  
-- **Author Contact**: [LinkedIn](https://www.linkedin.com/in/clay-h-980ba5262)  
-- **Date**: March 09, 2025
+- **Author Contact**: [LinkedIn](https://www.linkedin.com/in/clay-hickman)  
+- **Date**: March 09, 2025 (original report date; recorded events extend into March 10 UTC)
 
-## Validated By:
-- **Reviewer Name**:  
-- **Reviewer Contact**:  
-- **Validation Date**:  
+## Review status
+
+Original laboratory telemetry has not been independently validated during this editorial revision.
 
 ---
+
+## Related scenario
+
+[Threat event and investigative plan](./threat-event%28cryptominer%29.md)
 
 ## Revision History:
 | **Version** | **Changes**                    | **Date**         | **Modified By**   |
 |-------------|--------------------------------|------------------|-------------------|
 | 1.0         | Initial draft                  | `March 09, 2025` | `Clay Hickman`    |
+
+*Editorial revision (November 27, 2026): AI-assisted clarification of scope, evidence and presentation. Original lab work and query examples remain attributable to the author; no new telemetry was collected or queries re-run.*
