@@ -1,81 +1,22 @@
-# **Threat Event: Unauthorized Use of RDP for Lateral Movement with Persistence and Evasion**  
-**Suspicious Remote Desktop Protocol (RDP) Activity Indicating Potential Lateral Movement, Backdoor Persistence, and Evasion Techniques**
+# Threat Event: Suspected RDP Lateral Movement, Persistence and Defense Evasion
+
+**Investigation plan — not a completed threat hunt**
 
 ---
 
-## **Reason for the Hunt**  
-**Unusual System Behavior and Increased Stealth Techniques Observed in Microsoft Defender for Endpoint**  
+## Reason for the hunt
 
-Following an extended investigation into unauthorized RDP access and persistence mechanisms, security analysts observed that attackers deployed evasion techniques to bypass detection.  
+This authorized laboratory scenario proposes a hunt for activity associated with suspected unauthorized remote desktop access, persistence and defense evasion. The scenario is hypothetical; this repository does not contain a completed report or supporting event records for it.
 
-Threat actors are known to:  
-- **Modify event logs** to erase traces of their activity.  
-- **Disable security features** such as Windows Defender and logging mechanisms.  
-- **Use LOLBins (Living-Off-the-Land Binaries)** to execute malicious actions without detection.  
-- **Tamper with security tools** to avoid raising alerts.  
+## Planned behaviors and investigative objectives
 
-Security leadership has mandated a deeper **threat hunt focusing on evasion techniques** to ensure the attacker is fully removed from the environment.
+- Identify evidence of event-log clearing and possible security-tool tampering.
+- Review firewall changes and remote-access configuration for unexpected exposure.
+- Investigate suspicious use of legitimate Windows utilities and service creation.
+- Look for indications of credential-access attempts and artifact deletion.
+- Correlate endpoint activity with authentication and network telemetry before concluding that RDP lateral movement occurred.
 
----
-
-## **Steps the "Bad Actor" Took to Evade Detection**  
-
-1. **Cleared Windows Event Logs to Remove Evidence**  
-   - The attacker executed the following command to erase all system logs:  
-     ```powershell
-     wevtutil cl System
-     wevtutil cl Security
-     wevtutil cl Application
-     ```
-
-2. **Disabled Windows Defender and Tampered with Security Features**  
-   - Disabled Defender real-time protection to allow malicious activities:  
-     ```powershell
-     Set-MpPreference -DisableRealtimeMonitoring $true
-     ```
-
-   - Stopped Windows Defender services to avoid detection:  
-     ```powershell
-     sc stop WinDefend
-     sc config WinDefend start= disabled
-     ```
-
-3. **Enabled Hidden Remote Access via Firewall Rule Modification**  
-   - The attacker ensured RDP access remained open by modifying firewall rules:  
-     ```powershell
-     netsh advfirewall firewall add rule name="RDP Access" dir=in action=allow protocol=TCP localport=3389
-     ```
-
-4. **Executed Malicious Commands Using LOLBins (Living-Off-the-Land Binaries)**  
-   - Used `rundll32.exe` to execute malicious payloads without triggering alerts:  
-     ```powershell
-     rundll32.exe C:\Users\Public\malicious.dll,EntryPoint
-     ```
-
-   - Used `wmic.exe` for remote execution on other machines:  
-     ```powershell
-     wmic process call create "cmd.exe /c C:\Users\Public\payload.exe"
-     ```
-
-5. **Created a Rogue Security Service to Restart Malicious Processes**  
-   - The attacker ensured persistence by creating a fake service that restarts malicious processes:  
-     ```powershell
-     sc create "FakeSecurityService" binPath= "C:\Windows\System32\cmd.exe /c powershell.exe -c Start-Process C:\Users\Public\backdoor.exe" start= auto
-     ```
-
-6. **Exfiltrated Credentials via LSASS Dumping with ProcDump**  
-   - Used `procdump.exe` to extract credentials from LSASS without using Mimikatz:  
-     ```powershell
-     procdump.exe -ma lsass.exe C:\Users\Public\lsass.dmp
-     ```
-
-7. **Removed Artifacts to Cover Tracks**  
-   - Deleted RDP-related forensic artifacts:  
-     ```powershell
-     del /F /Q C:\Users\Public\lsass.dmp
-     del /F /Q C:\Users\Public\malicious.dll
-     ```
-
+The original scenario emphasizes defense evasion rather than establishing an RDP session. A completed investigation would need to examine relevant logon, session and network records, identify source and destination systems, establish a timeline, and distinguish successful actions from attempted ones. A local process creation event alone cannot establish remote execution or lateral movement.
 ---
 
 ## **Tables Used to Detect Evasion Techniques**  
@@ -103,7 +44,7 @@ Security leadership has mandated a deeper **threat hunt focusing on evasion tech
 |--------------|----------------|
 | **Name** | DeviceProcessEvents |
 | **Info** | [Microsoft Documentation](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table) |
-| **Purpose** | Used to detect LOLBins execution and unauthorized process creations. |
+| **Purpose** | Identifies process activity requiring further context; legitimacy and remote execution must be established separately. |
 
 ---
 
@@ -116,7 +57,9 @@ Security leadership has mandated a deeper **threat hunt focusing on evasion tech
 
 ---
 
-## **Related Queries**  
+## Related queries (exploratory)
+
+These are the original hunt hypotheses, not executed or validated production detections. Corroboration using event action types, authentication records and endpoint context is necessary.  
 
 ### **Detect Clearing of Windows Event Logs**  
 ```kql
@@ -127,7 +70,7 @@ DeviceProcessEvents
 
 ---
 
-### **Detect Windows Defender Being Disabled**  
+### **Investigate possible Defender configuration changes**  
 ```kql
 DeviceProcessEvents
 | where ProcessCommandLine has "Set-MpPreference -DisableRealtimeMonitoring"
@@ -154,7 +97,7 @@ DeviceProcessEvents
 
 ---
 
-### **Detect Unauthorized Windows Service Creation for Persistence**  
+### **Investigate possible service-based persistence**  
 ```kql
 DeviceProcessEvents
 | where ProcessCommandLine has "sc create"
@@ -163,7 +106,7 @@ DeviceProcessEvents
 
 ---
 
-### **Detect LSASS Dumping via ProcDump**  
+### **Investigate possible LSASS access via ProcDump**  
 ```kql
 DeviceProcessEvents
 | where ProcessCommandLine has "procdump.exe -ma lsass.exe"
@@ -185,26 +128,26 @@ DeviceFileEvents
 ## **Mitigation Recommendations**  
 
 ### **Prevent Evasion Techniques**  
-- **Enable Windows Defender Tamper Protection** to prevent attackers from disabling it.  
+- **Enable Windows Defender Tamper Protection** to help protect security settings from unauthorized changes.  
 - **Monitor for event log clearing** (`Event ID 1102` – Security log cleared).  
 - **Restrict execution of LOLBins** using **Windows Defender Application Control (WDAC)**.  
-- **Disable PowerShell execution for non-administrators** via Group Policy.  
+- Apply least privilege and appropriate application-control or scripting restrictions based on operational requirements.  
 
 ### **Enhance RDP Security**  
 - **Disable RDP if not required**.  
-- **Enable RDP session timeouts** to prevent unauthorized persistence.  
-- **Enforce strong authentication** (MFA for RDP).  
+- **Configure RDP session timeouts** to limit idle sessions; this is not a substitute for removing persistence.  
+- **Enforce strong authentication** through a supported remote-access architecture, such as an MFA-protected gateway, where applicable.  
 
 ### **Improve Logging and Detection**  
 - **Enable PowerShell logging** (`Module Logging` and `Script Block Logging`).  
 - **Monitor for unauthorized firewall rule modifications**.  
-- **Block outbound connections to known attacker IPs**.  
+- Review and restrict unauthorized outbound traffic based on validated indicators and organizational policy.  
 
 ---
 
 ## **Created By:**  
 - **Author Name**: Clay Hickman
-- **Author Contact**: N/A  
+- **Author Contact**: https://www.linkedin.com/in/clay-hickman  
 - **Date**: March 16, 2025  
 
 ---
@@ -213,3 +156,5 @@ DeviceFileEvents
 | **Version** | **Changes** | **Date** | **Modified By** |
 |------------|------------|----------|----------------|
 | 1.0 | Initial draft | March 16, 2025 | Clay Hickman |
+
+*Editorial revision (November 27, 2026): AI-assisted clarification of scope, evidence and presentation. Original lab work and query examples remain attributable to the author; no new telemetry was collected or queries re-run.*
