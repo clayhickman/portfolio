@@ -7,13 +7,17 @@ A collection of practical security investigations, system hardening scripts, and
 - [Credential Access — Mimikatz](./threat-hunting-scenarios/mimikatz)
 - [Unauthorized Cryptomining](./threat-hunting-scenarios/cryptominer)
 
+## Lab Engineering
+
+- [Agentic SecOps Lab](./labs/agentic-secops-lab) — KVM/libvirt lab on Linux for AI-assisted security operations with LimaCharlie: segmented networks, a hardened Windows 11 endpoint with Sysmon, tested baseline/restore tooling, and incident-style write-ups of the problems found during the build. *(In progress)*
+
 ## System Hardening
 
 - [Windows 10 DISA STIG Remediation](./STIGS) — PowerShell scripts for implementing system security controls.
 
 ## Tools & Technologies
 
-Microsoft Azure, Microsoft Defender for Endpoint, Microsoft Sentinel, KQL, PowerShell, Windows Security.
+Microsoft Azure, Microsoft Defender for Endpoint, Microsoft Sentinel, KQL, PowerShell, Windows Security, LimaCharlie, Sysmon, Linux (Arch), KVM/QEMU/libvirt, Btrfs, nftables/UFW, Bash.
 
 ---
 
