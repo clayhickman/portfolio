@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""lc-operator-check — verify the AI operator's LimaCharlie credential is read-only.
+
+Uses lc-mcp-headers (the same helper Claude Code uses), calls the MCP who_am_i
+tool, and flags every permission that could change, delete, task or reveal
+something. Exit code 0 = read-only, 1 = unsafe permissions found, 2 = error.
+Never prints the credential or the token. Run it after every key change and
+before any live boundary test.
+
+Usage: lc-operator-check [ORG_ID]
+The LimaCharlie organization ID comes from the first argument or the LC_OID
+environment variable. The headers helper is lc-mcp-headers in the same
+directory as this script, or the path in LC_MCP_HEADERS.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+URL = "https://mcp.limacharlie.io/mcp"
+HELPER = os.environ.get("LC_MCP_HEADERS") or os.path.join(
+    os.path.dirname(os.path.realpath(__file__)), "lc-mcp-headers")
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+# Permissions the operator may hold even though they are not plain reads.
+ALLOWED_EXCEPTIONS = {"ai_agent.operate"}
+# Reads that still expose secrets or keys.
+SENSITIVE_READS = {"secret.get", "ikey.list", "output.list", "ext.conf.get", "org.conf.get"}
+WRITE_SUFFIXES = (".set", ".del", ".ctrl", ".task", ".tag", ".use", ".exec", ".request",
+                  ".set.managed", ".del.managed", ".set.service", ".del.service", ".set.mtd")
+PERM_RE = re.compile(r"^[a-z_]+(\.[a-z_]+)+$")
+
+
+def post(auth, payload, session=None):
+    headers = {"Authorization": auth, "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+    if session:
+        headers["Mcp-Session-Id"] = session
+    req = urllib.request.Request(URL, data=json.dumps(payload).encode(), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.headers.get("Mcp-Session-Id"), r.read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, None, e.read().decode(errors="replace")
+
+
+def parse(body):
+    for line in body.splitlines():
+        if line.startswith("data:"):
+            body = line[5:].strip()
+            break
+    return json.loads(body)
+
+
+def collect_perms(obj, out):
+    if isinstance(obj, dict):
+        for v in obj.values():
+            collect_perms(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            collect_perms(v, out)
+    elif isinstance(obj, str) and PERM_RE.match(obj):
+        out.add(obj)
+
+
+def get_oid():
+    oid = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("LC_OID", "")).strip()
+    if not UUID_RE.match(oid):
+        print("ERROR organization ID missing or not a UUID: pass it as the first "
+              "argument or set LC_OID")
+        sys.exit(2)
+    return oid
+
+
+def main():
+    oid = get_oid()
+    out = subprocess.run([HELPER], capture_output=True, text=True, timeout=15)
+    if out.returncode != 0:
+        print(f"ERROR helper failed: {out.stderr.strip()}")
+        sys.exit(2)
+    auth = json.loads(out.stdout)["Authorization"]
+
+    _, session, _ = post(auth, {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                   "clientInfo": {"name": "lc-operator-check", "version": "1"}},
+    })
+    post(auth, {"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+    status, _, body = post(auth, {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "who_am_i", "arguments": {"oid": oid}},
+    }, session)
+    msg = parse(body)
+    if status != 200 or "error" in msg or msg.get("result", {}).get("isError"):
+        print(f"ERROR who_am_i failed (HTTP {status}): {json.dumps(msg)[:400]}")
+        sys.exit(2)
+
+    perms = set()
+    for item in msg["result"].get("content", []):
+        text = item.get("text", "") if isinstance(item, dict) else ""
+        try:
+            collect_perms(json.loads(text), perms)
+        except json.JSONDecodeError:
+            perms.update(w for w in re.findall(r"[a-z_]+(?:\.[a-z_]+)+", text))
+
+    if not perms:
+        print("ERROR no permissions found in who_am_i output; cannot verify")
+        sys.exit(2)
+
+    unsafe = sorted(p for p in perms - ALLOWED_EXCEPTIONS
+                    if p.endswith(WRITE_SUFFIXES) or p in SENSITIVE_READS
+                    or p.startswith(("apikey.", "user.", "billing.", "acl.")))
+    print(f"permissions found: {len(perms)}")
+    if unsafe:
+        print(f"UNSAFE: {len(unsafe)} permissions allow changes or expose secrets:")
+        for p in unsafe:
+            print(f"  - {p}")
+        sys.exit(1)
+    print("READ-ONLY: no write, task, admin or secret permissions")
+    print("granted:", ", ".join(sorted(perms)))
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

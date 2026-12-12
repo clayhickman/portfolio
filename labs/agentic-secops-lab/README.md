@@ -150,6 +150,22 @@ Ten problems surfaced during the build; each was diagnosed from evidence before 
 
 All lab VMs live on the system libvirt instance; every command below names it explicitly. Scripts are in [`scripts/`](./scripts) (installed on the host at `~/agentic-secops-lab/bin/`).
 
+### Scripts
+
+| Script | Use |
+| --- | --- |
+| [`vm-baseline.sh`](./scripts/vm-baseline.sh) `<vm> <label> [note]` | Offline baseline: disk, NVRAM, vTPM, domain XML and a `MANIFEST`, using reflinks |
+| [`vm-restore.sh`](./scripts/vm-restore.sh) `<vm> <baseline-dir>` | Restores all parts together; saves the current state to `.pre-restore-*` first |
+| [`vm-shutdown.sh`](./scripts/vm-shutdown.sh) `<vm> [timeout]` | ACPI shutdown that polls with a time limit and never forces |
+| [`lc-mcp-headers`](./scripts/lc-mcp-headers) | Claude Code `headersHelper` for the LimaCharlie MCP server: reads the AI operator's credential from the OS keyring, exchanges it for a one-hour JWT and prints the `Authorization` header. The credential never enters Claude Code's environment |
+| [`lc-operator-check`](./scripts/lc-operator-check) `[org-id]` | Confirms the AI operator's LimaCharlie identity is read-only: calls `who_am_i` through the MCP server and flags any write, tasking, admin or secret-reading permission. Exit 0 = read-only, 1 = unsafe permissions, 2 = error |
+
+The `lc-` scripts need `secret-tool` (libsecret) and a keyring entry with service `limacharlie`, account `ai-operator-user`, value `UID:USER_API_KEY`. `lc-operator-check` takes the LimaCharlie organization ID as its argument or from `LC_OID`, so no ID is stored in the script, and finds `lc-mcp-headers` next to itself (override with `LC_MCP_HEADERS`). Run it after every key change and before any live boundary test:
+
+```
+LC_OID=<your-org-id> ./lc-operator-check
+```
+
 ### Everyday commands
 
 | Task | Command |
