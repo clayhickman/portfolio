@@ -9,7 +9,7 @@ A collection of practical security investigations, system hardening scripts, and
 
 ## Lab Engineering
 
-- [Agentic SecOps Lab](./labs/agentic-secops-lab) — KVM/libvirt lab on Linux for AI-assisted security operations with LimaCharlie: segmented networks, a hardened Windows 11 endpoint with Sysmon, tested baseline/restore tooling, and incident-style write-ups of the problems found during the build. *(In progress)*
+- [Agentic SecOps Lab](./labs/agentic-secops-lab) — KVM/libvirt lab on Linux for AI-assisted security operations with LimaCharlie: segmented networks, a hardened and monitored Windows 11 endpoint, a read-only AI operator (Claude Code) behind three guardrail layers, custom ATT&CK-mapped detections, scored blind purple-team exercises, and incident-style write-ups of the problems found along the way. *(In progress)*
 
 ## System Hardening
 
