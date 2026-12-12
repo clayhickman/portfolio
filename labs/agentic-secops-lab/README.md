@@ -143,6 +143,7 @@ Ten problems surfaced during the build; each was diagnosed from evidence before 
 | `virsh` silently used the wrong libvirt | Commands failed with "failed to get domain" | The `LIBVIRT_DEFAULT_URI` export had been appended onto a line ending in a comment in `~/.bashrc` | Line split; all scripts set `qemu:///system` explicitly |
 | Baseline script exited without a message | Empty output, non-zero exit, partial baseline folder | Not isolated; `set -e` with `pipefail` exits silently on any failure | Script rewritten to capture command output before parsing, with an `ERR` trap that prints the failing line |
 | DHCP reservation ignored | Reservation loaded in dnsmasq hostsfile; lease file still held the old address for the same MAC | dnsmasq honoured the existing lease Windows requested | Reservation moved to the address in use, 10.200.10.163 |
+| `virsh shutdown` appeared to hang | The command never returned; minutes later the endpoint replied "A system shutdown is in progress (1115)" and then powered off | The default shutdown goes through the guest agent, which sends no reply on success, so virsh waits until the VM stops. Windows was installing updates on the way down; each baseline restore brings the same updates back | [`vm-shutdown.sh`](./scripts/vm-shutdown.sh) sends an ACPI request and polls with a time limit; baselines are retaken after patching |
 | Copied commands broke into two | `icacls` arguments ran as a separate command | Long lines wrapped when copied | Commands kept to one short line each |
 
 ## Operations
@@ -153,7 +154,8 @@ All lab VMs live on the system libvirt instance; every command below names it ex
 
 | Task | Command |
 | --- | --- |
-| Start / stop | `virsh -c qemu:///system start win11-ep01` / `… shutdown win11-ep01` |
+| Start | `virsh -c qemu:///system start win11-ep01` |
+| Shut down cleanly | [`vm-shutdown.sh`](./scripts/vm-shutdown.sh) `win11-ep01` (ACPI request, waits up to 15 minutes, never forces) |
 | State | `virsh -c qemu:///system domstate win11-ep01` |
 | Shell on the endpoint | `ssh win11-ep01` |
 | Copy a file in | `scp file.exe win11-ep01:C:/Users/analyst/Downloads/` |
