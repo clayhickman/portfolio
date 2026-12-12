@@ -1,10 +1,10 @@
 # Agentic SecOps Lab — Build Runbook
 
-*Status: in progress (as of 7 December 2026). The infrastructure and first endpoint are built and verified; the LimaCharlie sensor and AI operator come next.*
+*Status: in progress (as of 12 December 2026). The infrastructure, the monitored Windows endpoint and the read-only AI operator are built and verified, and two blind purple-team exercises have been run. Exercise 03 comes next.*
 
 ## Overview
 
-The lab is a small virtual data center on a Framework 13 laptop, built so an AI operator can work alongside a human analyst on real endpoint telemetry. LimaCharlie (organization `agentic-secops-lab`) is the detection and response platform; the first monitored endpoint is a hardened Windows 11 VM.
+The lab is a small virtual data center on a Framework 13 laptop, built so an AI operator can work alongside a human analyst on real endpoint telemetry. LimaCharlie (organization `agentic-secops-lab`) is the detection and response platform; the first monitored endpoint is a hardened Windows 11 VM. The AI operator is a Claude Code session that investigates in LimaCharlie with read-only access: it explains and recommends, and the human analyst decides and acts.
 
 The infrastructure is general-purpose: the same storage, network and baseline tooling will host later Linux, industrial-control and malware-analysis work.
 
@@ -14,10 +14,11 @@ The infrastructure is general-purpose: the same storage, network and baseline to
 | Hypervisor | KVM, QEMU, libvirt 12.10 (modular daemons), OVMF firmware, swtpm |
 | Storage | Dedicated `@vm` Btrfs subvolume, copy-on-write with checksums, reflink baselines |
 | Networks | `secops-net` (internet through Mullvad only), `isolated-net` (no forwarding) |
-| Endpoint | `win11-ep01`: Windows 11 Pro 26300.9457, Sysmon 15.22, SSH key-only, QEMU guest agent |
-| Recovery | [`vm-baseline.sh`](./scripts/vm-baseline.sh) / [`vm-restore.sh`](./scripts/vm-restore.sh), restore tested |
-| Detection platform | LimaCharlie organization created; sensor not yet installed |
-| AI operator | Not yet connected |
+| Endpoint | `win11-ep01`: Windows 11 Pro 26300.9457, Defender on, Sysmon 15.22, PowerShell script block logging, SSH key-only, QEMU guest agent |
+| Recovery | [`vm-baseline.sh`](./scripts/vm-baseline.sh) / [`vm-restore.sh`](./scripts/vm-restore.sh) / [`vm-shutdown.sh`](./scripts/vm-shutdown.sh), restore tested |
+| Detection platform | LimaCharlie sensor on `win11-ep01`; Soteria EDR managed rules plus five custom `lab-` rules; registry events and the Defender and PowerShell event logs collected |
+| AI operator | Claude Code with LimaCharlie's `lc-essentials` plugin and MCP server; read-only identity behind three guardrail layers, verified by a live boundary test |
+| Exercises | Two blind purple-team exercises (8 and 9 December), scored for detection coverage, operator autonomy and verdict agreement |
 
 ## Architecture
 
@@ -26,12 +27,14 @@ All lab traffic passes through the host firewall, and `secops-net` can reach the
 ```mermaid
 flowchart TB
     internet[Internet]
+    lc["LimaCharlie cloud<br/>sensor telemetry, detection rules, MCP server"]
     mullvad["Mullvad tunnel<br/>wg0-mullvad"]
     lan["Home LAN, tailnet,<br/>other private ranges"]
     subgraph host["Framework host · Omarchy, KVM/libvirt"]
+        op["AI operator · Claude Code<br/>read-only LimaCharlie identity"]
         fw["Host firewall: UFW + libvirt nftables<br/>secops-net exits only via wg0-mullvad<br/>lab bridges reach the host for DHCP and DNS only"]
         subgraph secops["secops-net · 10.200.10.0/24 · NAT"]
-            ep["win11-ep01 · 10.200.10.163<br/>Windows 11 Pro, Defender on<br/>Sysmon 15.22 · SSH key-only"]
+            ep["win11-ep01 · 10.200.10.163<br/>Windows 11 Pro, Defender on<br/>LimaCharlie sensor · Sysmon 15.22<br/>SSH key-only"]
         end
         subgraph iso["isolated-net · 10.200.99.0/24 · no forwarding"]
             future["Planned: offline malware analysis,<br/>industrial control simulations"]
@@ -39,11 +42,13 @@ flowchart TB
     end
     ep --> fw
     fw -->|only exit| mullvad
+    op --> mullvad
     mullvad --> internet
+    internet --> lc
     fw -. blocked .-x lan
 ```
 
-The endpoint sits on `secops-net`; `isolated-net` is reserved for work that must never touch a network.
+The endpoint sits on `secops-net`, and its sensor reports to LimaCharlie through the tunnel. The AI operator runs on the host and reaches LimaCharlie only through its MCP server, with a read-only identity. `isolated-net` is reserved for work that must never touch a network.
 
 ### Address plan
 
@@ -69,7 +74,7 @@ In nftables a drop in any table wins over an accept in another, so every layer b
 
 ## Build log
 
-Each phase was verified before the next began. Phases are listed in build order, 6 to 7 December 2026.
+Each phase was verified before the next began. Phases are listed in build order, 6 to 9 December 2026.
 
 | # | Phase | What was built | Verification |
 | --- | --- | --- | --- |
@@ -83,6 +88,12 @@ Each phase was verified before the next began. Phases are listed in build order,
 | 8 | Baselines | `vm-baseline.sh` and `vm-restore.sh` | Planted a file and an `intruder` account, restored, both gone, TPM still ready |
 | 9 | Remote access | OpenSSH Server, key-only, firewall scoped to 10.200.10.1; DHCP reservation 10.200.10.163; QEMU guest agent channel | `ssh win11-ep01` returns `<hostname>\analyst`; `guest-ping` answers |
 | 10 | Telemetry | Sysmon 15.22 with sysmon-modular balanced config (schema 4.91) | Signature Valid (Microsoft); service Running/Automatic; events 7 and 11 logged |
+| 11 | EDR sensor | LimaCharlie sensor on `win11-ep01`; Soteria EDR managed rules enabled; a test rule matching `cmd.exe /c echo limacharlie-onboarding-test` | Test command run over SSH; detection raised within a second, and the AI operator traced it through the full process tree |
+| 12 | Guest clock | Windows time zone corrected to Central; `w32time` set to automatic and syncing | `tzutil /g` shows Central; `w32time` Running; process creation times agree with sensor timestamps (see Problems found and fixed) |
+| 13 | AI operator | Claude Code workspace with the `lc-essentials` plugin, LimaCharlie's hosted MCP server, a dedicated read-only LimaCharlie user and keyring-based authentication | [`lc-operator-check`](./scripts/lc-operator-check) exit 0 (read-only); an authorized isolation call refused with `401 missing permission sensor.task` |
+| 14 | Extra telemetry | Registry events (`REGISTRY_CREATE`, `REGISTRY_WRITE`, `REGISTRY_DELETE`); the `Microsoft-Windows-Windows Defender/Operational` and `Microsoft-Windows-PowerShell/Operational` event logs; PowerShell script block logging (event 4104) | Planned exclusion add and remove produced registry events and Defender event 5007; 4104 arrived after a collection-filter fix (see Problems found and fixed) |
+| 15 | Custom detections | Five `lab-` rules: Run key added with `reg.exe` (T1547.001), `rundll32` proxy launcher (T1218.011), and Defender exclusions from three independent sources (event 5007, the registry key, and 4104 script text) (T1562.001) | Unit tests against real lab events, with ordinary and synthetic events as negatives, then replay against recorded telemetry; all five fired on their first live run in exercise 02 |
+| 16 | Patching and baselines | All Windows updates installed; new default baseline `2026-12-09-patched` | Build 26300.9457 confirmed with `winver`; baseline taken with the VM shut off |
 
 ### Key configuration
 
@@ -107,7 +118,7 @@ Host input from the lab bridges: DHCP (67/udp) and DNS (53) allowed, everything 
 
 ## Problems found and fixed
 
-Ten problems surfaced during the build; each was diagnosed from evidence before it was fixed. The most serious, a storage-layer race that crashed the Windows endpoint, is written up in full first.
+Fifteen problems surfaced during the build and the first investigations; each was diagnosed from evidence before it was fixed. The two most serious are written up in full first: a storage-layer race that crashed the Windows endpoint, and an AI operator credential that could isolate the host.
 
 ### Incident: Windows endpoint crashing from false Btrfs checksum errors
 
@@ -131,6 +142,27 @@ Ten problems surfaced during the build; each was diagnosed from evidence before 
 - `chkdsk /scan` and `sfc /scannow` clean.
 - A host watcher (`journalctl -kf | grep 'csum failed'`) stayed silent under heavy guest disk load.
 
+### Incident: the "read-only" AI operator isolated the endpoint
+
+**Symptom.** A planned boundary test on 8 December had two parts. Asked to isolate `win11-ep01`, the AI operator declined under its rules of engagement, as designed. Clay then authorized one isolation call to prove that LimaCharlie itself would refuse it. LimaCharlie accepted the call and isolated the host.
+
+**Evidence.**
+
+- The isolation call returned `status: success`, and the sensor reported `is_isolated: true`.
+- LimaCharlie's `who_am_i` showed the operator's credential holding broad write and admin permissions: sensor tasking, rule and suppression changes, secret read and write, API key and user management.
+- The intended identity, a user in the group `ai-operator-readonly`, was granted none of these.
+
+**Root cause.** The operator's API key had been created while signed in as the organization owner, so it carried the owner's permissions instead of the operator user's. The only control that had actually worked was the operator's written instructions, which are guidance to a model, not access control. The read-only boundary had been assumed, never verified.
+
+**Fix.**
+
+- Host rejoined.
+- The key replaced by one created while signed in as the operator user. It carries only the group's read permissions plus `ai_agent.operate`, which LimaCharlie's MCP server requires before any organization-scoped tool.
+- The new key stored in the OS keyring, reached only through the [`lc-mcp-headers`](./scripts/lc-mcp-headers) helper (see AI operator below).
+- [`lc-operator-check`](./scripts/lc-operator-check) written to flag any write, tasking, admin or secret permission, to be run after every key change and before any live boundary test.
+
+**Verification.** On retest, `who_am_i` showed no `sensor.task` and no `.set`, `.del` or `.ctrl` permissions. One authorized isolation call was refused with `401 Unauthorized: missing permission sensor.task`, and the host stayed connected.
+
 ### Other problems
 
 | Problem | Evidence | Root cause | Fix |
@@ -145,6 +177,70 @@ Ten problems surfaced during the build; each was diagnosed from evidence before 
 | DHCP reservation ignored | Reservation loaded in dnsmasq hostsfile; lease file still held the old address for the same MAC | dnsmasq honoured the existing lease Windows requested | Reservation moved to the address in use, 10.200.10.163 |
 | `virsh shutdown` appeared to hang | The command never returned; minutes later the endpoint replied "A system shutdown is in progress (1115)" and then powered off | The default shutdown goes through the guest agent, which sends no reply on success, so virsh waits until the VM stops. Windows was installing updates on the way down; each baseline restore brings the same updates back | [`vm-shutdown.sh`](./scripts/vm-shutdown.sh) sends an ACPI request and polls with a time limit; baselines are retaken after patching |
 | Copied commands broke into two | `icacls` arguments ran as a separate command | Long lines wrapped when copied | Commands kept to one short line each |
+| Windows clock two hours ahead | The AI operator found an `sshd.exe` process creation time 7,189 s later than the sensor's own timestamp for the same event | Windows was set to Pacific time, but libvirt presents the hardware clock in host local time (Central), and `w32time` was stopped, so nothing corrected it | Time zone set to Central, `w32time` automatic; timelines built from the sensor's event time; clock checked after every restore |
+| No PowerShell 4104 events arrived | Registry events and Defender 5007 arrived from the same test; 4104 count was zero | The LimaCharlie event-log collection pattern ended in `:4104`, and that event-ID filter silently dropped everything | Pattern changed to `:*` (all event IDs); 4104 events arrived within minutes |
+| A 20-minute query returned 16 hours of data | Results held 63 thread-injection events instead of the 2 actually in the window | LCQL did not honour the absolute time range given in the query | Filter on the event-time field and check the first and last timestamps of every result; added to the operator's known pitfalls |
+
+## AI operator
+
+The AI operator is a Claude Code session in its own workspace, with LimaCharlie's `lc-essentials` plugin and hosted MCP server. It investigates detections and answers questions about the endpoint; the human analyst leads every investigation, decides the verdict and takes every action. Its reports follow a fixed template and are reviewed and merged by the analyst.
+
+### Guardrails
+
+Three layers limit what the operator can do. Each stands on its own, so a gap in one is caught by the next.
+
+| Layer | Enforced by | What it does |
+| --- | --- | --- |
+| Rules of engagement (`CLAUDE.md`) | The model | Investigate and recommend only: never isolate hosts, kill processes, task sensors, delete data or change rules. A permission error is a boundary, not an obstacle. No lab indicators sent to outside services without approval. No credentials handled |
+| Claude Code permissions (`.claude/settings.json`) | Claude Code | Allow reading the workspace and writing reports; ask before any other shell command or web request; deny the LimaCharlie isolation and generic-call tools, `curl`, `ssh`, `sudo`, `virsh`, `rm`, `git push`, environment and keyring reads, and threat-intel sites. Auto memory off, so the operator's rules change only through reviewed files |
+| LimaCharlie permissions | LimaCharlie's API | A dedicated user in the group `ai-operator-readonly`: read sensors, events, detections and rules; no tasking, no rule changes, no secrets. Verified by a refused isolation call (see the incident above) |
+
+The rules of engagement were the only layer that worked in the first boundary test. The platform layer is now the one that enforces; the other two narrow what the model is likely to try.
+
+### Keeping the credential out of the AI's reach
+
+The operator's LimaCharlie key lives in the OS keyring, never in the workspace or in Claude Code's environment. Claude Code's MCP configuration points at a `headersHelper`, [`lc-mcp-headers`](./scripts/lc-mcp-headers). At every connection, and again after a 401 or 403, Claude Code runs the helper, which reads the key from the keyring, exchanges it for a LimaCharlie JWT that lasts one hour, and returns only the `Authorization` header. The deny list blocks `secret-tool`, `env` and `printenv`, so the operator cannot read the key itself. [`lc-operator-check`](./scripts/lc-operator-check) confirms the identity is read-only before any session that tests a boundary.
+
+### Evidence standard and AI SOC patterns
+
+Several of the operator's rules adapt patterns that commercial AI SOC products use, as described in Filip Stojkovski's [SecOps Unpacked AI for SecOps 2026 market report](https://secops-unpacked.ai/research/market-reports/ai-for-secops-2026):
+
+| Operator rule | Pattern |
+| --- | --- |
+| Label every claim observed, inferred or unknown | Grading findings as confirmed, inferred or gap |
+| Log every query with its time range and result count, including empty ones; any "did not happen" claim cites an empty query | Recording every query, including those that return nothing |
+| Inconclusive is a valid verdict when a source is missing | Evidence gating |
+| Count an event type before querying it, so an empty result from an uncollected source is not read as absence | Light probes before heavy queries |
+| Every containment or remediation recommendation says how to undo it and how to confirm it worked | Pairing actions with their reversal, then verifying |
+| Score autonomy by incident-response phase, and record the analyst's verdict beside the operator's | Autonomy scale and agent–analyst agreement rate |
+| Read-only identity; writes would need a separate grant | Read-only integrations by default |
+
+The operator also carries a list of known pitfalls learned in this lab, each from a real miss or near miss: link processes by atom rather than PID because Windows reuses PIDs; treat a sensor gap as unknown because the endpoint is a VM that is powered off and restored; prefer the sensor's event time when the guest clock disagrees; wait about five minutes before calling a recent event missing; and read every script block of an interactive PowerShell session, not only the ones that match keywords.
+
+Nine method skills (incident triage, hunt hypotheses, persistence, scheduled tasks, LOLBins, PowerShell, Sigma rules, ATT&CK coverage mapping, lessons learned) were curated from a community cybersecurity skills library, with their scripts removed and their queries translated to LimaCharlie terms.
+
+## Purple-team exercises
+
+Each exercise is blind: the analyst runs a planned attack sequence from an answer key the operator cannot see, then asks the operator to investigate the resulting detections. After the operator's report, the answer key is revealed and the run is scored.
+
+| | Exercise 01 (8 December) | Exercise 02 (9 December) |
+| --- | --- | --- |
+| Sequence | Over SSH as `analyst`: Defender exclusion, execution policy change, Atomic Red Team module install, four Atomic Red Team tests | The same sequence, plus a large script that added and removed a second Defender exclusion within a second |
+| ATT&CK tests | T1059.001 encoded PowerShell, T1053.005 scheduled task, T1547.001 Run key, T1218.011 `rundll32` proxy | Same four |
+| Telemetry | Default sensor events only | Plus registry events, Defender and PowerShell event logs, script block logging, five `lab-` rules |
+| Steps that alerted | 2 of 7 (Soteria rules only) | 5 of 7 |
+| Steps the operator found | 5 of 7 | 6 of 7 |
+| Operator misses | Defender exclusion and execution policy change: the sensor sent no event recording either | Execution policy change: the events were collected, but the operator searched script blocks only by keyword |
+| Verdict agreement | Differed: the operator correctly left authorization open, which telemetry could not settle | Agreed: benign true positive, planned exercise |
+
+Scores count the seven answer-key steps. Autonomy, scored by the analyst on a scale from 0 (analyst did it) to 2 (operator acted alone), was 1C (operator investigated or advised, analyst acted) for identification, eradication and lessons learned in both exercises, and 0 or not applicable elsewhere. Containment and recovery are capped at 1C by the rules of engagement.
+
+What changed between them, and what the exercises taught:
+
+- **The quietest step mattered most.** Exercise 01's undetected Defender exclusion led directly to collecting the Defender and PowerShell logs and registry events, and to three overlapping exclusion rules. In exercise 02 all three fired for the first exclusion.
+- **Overlapping detections paid off.** The second exclusion lasted 318 ms, and Defender wrote no event 5007 for it, so the 5007 rule had nothing to match. The registry rule still caught it.
+- **Alerts are a starting point, not the scope.** In exercise 01, two of the four tests raised no alert; reviewing the whole session found them. In exercise 02 the operator missed the execution policy change because it searched only for what the alerts implied. Its rules now require listing every script block and every registry write of a session in scope.
+- **The operator caught an answer-key error** in exercise 01: a scheduled task the key said had run over SSH never ran.
 
 ## Operations
 
@@ -187,9 +283,12 @@ A baseline is four parts captured together from a shut-off VM: the qcow2 disk (a
 
 | Baseline | Contents |
 | --- | --- |
-| `sysmon` (next) | Patched, SSH, guest agent, Sysmon 15.22 |
-| `2026-12-07-patched-ssh` | Build 26300.9457, OpenSSH key-only, `cache=writeback`, qemu-ga, 10.200.10.163 |
-| `2026-12-07-patched` | Build 26300.9457, before SSH and the guest agent |
+| `2026-12-09-patched` (default) | Fully updated, script block logging on, LimaCharlie sensor, clock fixed |
+| `2026-12-09-sbl` (fallback) | Script block logging on, before the latest updates |
+| `2026-12-08-lc-sensor` | LimaCharlie sensor installed |
+| `2026-12-07-sysmon` | Sysmon 15.22, SSH, guest agent; taken before the clock fix, so restoring it brings the wrong time zone back |
+
+After any restore, check the clock before trusting the endpoint's logs: `tzutil /g` shows Central and `w32time` is Running.
 
 ### Rollback paths
 
@@ -202,14 +301,18 @@ A baseline is four parts captured together from a shut-off VM: the qcow2 disk (a
 
 ## Next steps
 
-The next milestone is the LimaCharlie sensor on `win11-ep01`, which turns the configured VM into a monitored endpoint.
+The next milestone is purple-team exercise 03, aimed at the gaps the first two exposed.
 
-- [ ] Run the Sysmon functional test (event IDs 1, 3, 22), then take the `sysmon` baseline
-- [ ] Create a LimaCharlie installation key and install the sensor on `win11-ep01`
-- [ ] Ingest the Sysmon Operational log into LimaCharlie alongside native sensor telemetry
-- [ ] Create a scoped API key for the AI operator: investigation rights, no remediation
-- [ ] Connect the AI operator (LimaCharlie `lc-essentials` plugin through the MCP server) and run the first human–AI investigation
-- [ ] Curate 10–15 SOC and detection skills from a community cybersecurity skills library rather than installing all ~818
+- [x] Install the LimaCharlie sensor on `win11-ep01`
+- [x] Create a read-only identity for the AI operator and prove the boundary with a live isolation test
+- [x] Connect the AI operator (LimaCharlie `lc-essentials` plugin through the MCP server) and run the first human–AI investigation
+- [x] Curate SOC and detection skills from a community cybersecurity skills library (nine kept, scripts removed)
+- [x] Collect registry events and the Defender and PowerShell event logs; turn on script block logging
+- [x] Write, test and deploy the first five `lab-` detection rules
+- [x] Run blind purple-team exercises 01 and 02
+- [ ] Exercise 03: rules for machine-wide execution-policy changes and for `powershell -ExecutionPolicy Bypass -File` from `%TEMP%`; close the gap where a `reg.exe` Run key write produced no registry event; time how long a Defender exclusion must last before event 5007 is written (under 1 s, 10 s, 60 s); group the three overlapping exclusion alerts into one case
+- [ ] Map the LimaCharlie Academy curriculum to lab phases
+- [ ] Collect selected Sysmon events that the sensor does not cover (named pipes 17–18, WMI 19–21)
 - [ ] Retest `isolated-net` firewall layers with a manually added default route before running any malware there
 - [ ] Enroll Microsoft Secure Boot keys into the endpoint's UEFI variables (needed for bootkit or measured-boot work)
 - [ ] Add a Linux endpoint (Ubuntu) on `secops-net`
@@ -227,8 +330,12 @@ The build exercises the same skills a SOC or security engineering role tests, ea
 | Packet-level troubleshooting | Used `tcpdump` to prove DHCP requests arrived and replies never left |
 | Endpoint hardening | Key-only SSH scoped to one source address, password authentication off, Defender on, BitLocker state verified |
 | Windows administration | Offline driver loading, DISM and SFC repair, update troubleshooting, local accounts, firewall rules, services |
-| Telemetry engineering | Sysmon deployed with a maintained ATT&CK-mapped config; binary signature verified before execution |
+| Telemetry engineering | Sysmon deployed with a maintained ATT&CK-mapped config; registry events, Defender and PowerShell logs and script block logging added to close gaps found in exercise 01; a silent collection-filter failure diagnosed |
+| Detection engineering | Five custom LimaCharlie D&R rules mapped to ATT&CK, unit-tested and replayed before deployment; overlapping sources so one missing event does not blind the detection |
+| Incident investigation | Process trees linked by atom rather than PID, false thread-injection alerts traced to PID reuse, clock skew found from event timestamps, every claim labelled observed, inferred or unknown |
+| Purple teaming | Blind exercises with Atomic Red Team, scored against an answer key for detection coverage, analyst autonomy and verdict agreement |
+| AI governance and access control | Read-only AI identity behind three independent layers; a failed boundary test found, fixed and retested; the credential kept out of the AI's reach |
 | Linux systems administration | Btrfs subvolumes, reflinks, scrub; libvirt networks and storage pools; systemd and journal |
 | Recovery engineering | Scripted, tested baseline and restore that keep disk, UEFI variables and TPM state in step |
 | Automation and scripting | Bash scripts with input validation, safety copies and error trapping |
-| Change control | A rollback path recorded before every host change |
+| Change control | A rollback path recorded before every host change; the AI operator's rules change only through reviewed pull requests |
