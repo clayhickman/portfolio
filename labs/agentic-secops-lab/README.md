@@ -14,7 +14,7 @@ The infrastructure is general-purpose: the same storage, network and baseline to
 | Hypervisor | KVM, QEMU, libvirt 12.10 (modular daemons), OVMF firmware, swtpm |
 | Storage | Dedicated `@vm` Btrfs subvolume, copy-on-write with checksums, reflink baselines |
 | Networks | `secops-net` (internet through Mullvad only), `isolated-net` (no forwarding) |
-| Endpoint | `win11-ep01`: Windows 11 Pro 26300.9457, Defender on, Sysmon 15.22, PowerShell script block logging, SSH key-only, QEMU guest agent |
+| Endpoint | `win11-ep01`: Windows 11 Pro 26300.10248, Defender on, Sysmon 15.22, PowerShell script block logging, SSH key-only, QEMU guest agent |
 | Recovery | [`vm-baseline.sh`](./scripts/vm-baseline.sh) / [`vm-restore.sh`](./scripts/vm-restore.sh) / [`vm-shutdown.sh`](./scripts/vm-shutdown.sh), restore tested |
 | Detection platform | LimaCharlie sensor on `win11-ep01`; Soteria EDR managed rules plus five custom `lab-` rules; registry events and the Defender and PowerShell event logs collected |
 | AI operator | Claude Code with LimaCharlie's `lc-essentials` plugin and MCP server; read-only identity behind three guardrail layers, verified by a live boundary test |
@@ -93,7 +93,7 @@ Each phase was verified before the next began. Phases are listed in build order,
 | 13 | AI operator | Claude Code workspace with the `lc-essentials` plugin, LimaCharlie's hosted MCP server, a dedicated read-only LimaCharlie user and keyring-based authentication | [`lc-operator-check`](./scripts/lc-operator-check) exit 0 (read-only); an authorized isolation call refused with `401 missing permission sensor.task` |
 | 14 | Extra telemetry | Registry events (`REGISTRY_CREATE`, `REGISTRY_WRITE`, `REGISTRY_DELETE`); the `Microsoft-Windows-Windows Defender/Operational` and `Microsoft-Windows-PowerShell/Operational` event logs; PowerShell script block logging (event 4104) | Planned exclusion add and remove produced registry events and Defender event 5007; 4104 arrived after a collection-filter fix (see Problems found and fixed) |
 | 15 | Custom detections | Five `lab-` rules: Run key added with `reg.exe` (T1547.001), `rundll32` proxy launcher (T1218.011), and Defender exclusions from three independent sources (event 5007, the registry key, and 4104 script text) (T1562.001) | Unit tests against real lab events, with ordinary and synthetic events as negatives, then replay against recorded telemetry; all five fired on their first live run in exercise 02 |
-| 16 | Patching and baselines | All Windows updates installed; new default baseline `2026-12-09-patched` | Build 26300.9457 confirmed with `winver`; baseline taken with the VM shut off |
+| 16 | Patching and baselines | All Windows updates installed; new default baseline `2026-12-09-patched` | `ver` reports build 26300.10248 (checked 12 December); baseline taken with the VM shut off |
 
 ### Key configuration
 
