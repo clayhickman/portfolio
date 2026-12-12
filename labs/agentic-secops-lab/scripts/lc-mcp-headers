@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""lc-mcp-headers — Claude Code headersHelper for the LimaCharlie MCP server.
+
+Reads the operator user's UID and User API key from the OS keyring, exchanges
+them for a one-hour LimaCharlie JWT, and prints the Authorization header as
+JSON. Claude Code runs this at every connection and again after a 401/403.
+The credential never enters Claude Code's environment.
+
+Keyring entry: service=limacharlie account=ai-operator-user, value "UID:USER_API_KEY".
+"""
+import json
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+
+JWT_URL = "https://jwt.limacharlie.io"
+
+
+def fail(msg):
+    print(f"lc-mcp-headers: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def main():
+    try:
+        cred = subprocess.run(
+            ["secret-tool", "lookup", "service", "limacharlie", "account", "ai-operator-user"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        fail(f"keyring lookup failed: {e.__class__.__name__}")
+
+    uid, _, key = cred.partition(":")
+    if not uid or not key:
+        fail("credential missing or not in UID:KEY form in the keyring")
+
+    data = urllib.parse.urlencode({"uid": uid, "secret": key}).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(JWT_URL, data=data), timeout=8) as r:
+            jwt = json.loads(r.read().decode()).get("jwt", "")
+    except Exception as e:  # network or HTTP error; never echo the credential
+        fail(f"JWT request failed: {e.__class__.__name__}")
+    if not jwt:
+        fail("JWT endpoint returned no token (wrong UID or key?)")
+
+    print(json.dumps({"Authorization": f"Bearer {jwt}"}))
+
+
+if __name__ == "__main__":
+    main()
