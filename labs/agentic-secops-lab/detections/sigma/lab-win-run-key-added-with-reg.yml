@@ -1,0 +1,30 @@
+title: Registry Run Key Value Added With Reg.exe
+id: a3d4ae53-7b86-47f7-8647-78b6f773ea4b
+status: experimental
+description: |
+    Detects reg.exe adding a value under a Run, RunOnce or Policies\Explorer\Run key, a common logon persistence method.
+    Portable version of the LimaCharlie rule lab-win-run-key-added-with-reg (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1547/001/
+author: clayhickman
+date: 2026-12-09
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1547.001
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        Image|endswith: '\reg.exe'
+    selection_add:
+        CommandLine|contains: ' add '
+    selection_key:
+        CommandLine|contains:
+            - '\CurrentVersion\Run'
+            - '\Policies\Explorer\Run'
+    condition: all of selection_*
+falsepositives:
+    - Installers or admin scripts that register a startup program with reg.exe
+level: medium

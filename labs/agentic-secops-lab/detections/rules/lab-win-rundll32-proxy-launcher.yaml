@@ -1,0 +1,97 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-rundll32-proxy-launcher
+title: rundll32 called with a known proxy-launch entry point
+status: deployed
+deployed: 2026-12-09
+attack:
+  - T1218.011
+data_sources:
+  - NEW_PROCESS
+description: >
+  rundll32.exe is started with an export that is known to launch other programs or URLs
+  (pcwutl.dll LaunchApplication, url.dll FileProtocolHandler and OpenURL, zipfldr RouteTheCall,
+  advpack RegisterOCX, setupapi SetupInfObjectInstallAction). Attackers use these signed
+  Windows binaries to run a payload so the parent looks legitimate.
+false_positives:
+  - Legacy installers that use advpack or setupapi exports
+  - Applications that open URLs through url.dll
+known_gaps:
+  - Proxy launches through exports not on the list, or through a renamed copy of rundll32.exe.
+history:
+  - "2026-12-08: exercise 01. Atomic Red Team T1218.011 #9 raised no alert; found by the operator in review."
+  - "2026-12-09: rule written, unit-tested on the exercise 01 event and five ordinary process events, replayed over the exercise 01 window (1 match), deployed."
+  - "2026-12-09: exercise 02. Fired on its first real run."
+sigma: ../sigma/lab-win-rundll32-proxy-launcher.yml
+rule:
+  detect:
+    event: NEW_PROCESS
+    op: and
+    rules:
+      - op: is windows
+      - op: ends with
+        path: event/FILE_PATH
+        value: \rundll32.exe
+        case sensitive: false
+      - op: or
+        rules:
+          - op: contains
+            path: event/COMMAND_LINE
+            value: launchapplication
+            case sensitive: false
+          - op: contains
+            path: event/COMMAND_LINE
+            value: fileprotocolhandler
+            case sensitive: false
+          - op: contains
+            path: event/COMMAND_LINE
+            value: openurl
+            case sensitive: false
+          - op: contains
+            path: event/COMMAND_LINE
+            value: routethecall
+            case sensitive: false
+          - op: contains
+            path: event/COMMAND_LINE
+            value: registerocx
+            case sensitive: false
+          - op: contains
+            path: event/COMMAND_LINE
+            value: setupinfobjectinstallaction
+            case sensitive: false
+  respond:
+    - action: report
+      name: win-rundll32-proxy-launcher
+tests:
+  - name: "Atomic Red Team T1218.011 #9 (exercise 02)"
+    source: lab event, trimmed to the fields the rule reads
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\WINDOWS\system32\rundll32.exe
+        COMMAND_LINE: rundll32.exe pcwutl.dll,LaunchApplication C:\WINDOWS\System32\notepad.exe
+  - name: url.dll FileProtocolHandler
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\rundll32.exe
+        COMMAND_LINE: rundll32.exe url.dll,FileProtocolHandler calc.exe
+  - name: Program Compatibility Assistant task (ordinary rundll32)
+    source: lab event, trimmed
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\WINDOWS\system32\rundll32.exe
+        COMMAND_LINE: rundll32.exe C:\WINDOWS\system32\PcaSvc.dll,PcaPatchSdbTask
+  - name: Same export from a binary that is not rundll32
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\notepad.exe
+        COMMAND_LINE: notepad.exe launchapplication.txt

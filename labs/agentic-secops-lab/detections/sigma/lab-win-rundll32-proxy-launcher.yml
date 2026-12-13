@@ -1,0 +1,33 @@
+title: Rundll32 Called With a Known Proxy-Launch Entry Point
+id: e17739a3-87bc-476b-b3a6-9b5063cf1728
+status: experimental
+description: |
+    Detects rundll32.exe started with an export known to launch other programs or URLs (pcwutl LaunchApplication,
+    url.dll FileProtocolHandler and OpenURL, zipfldr RouteTheCall, advpack RegisterOCX, setupapi SetupInfObjectInstallAction).
+    Portable version of the LimaCharlie rule lab-win-rundll32-proxy-launcher (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1218/011/
+author: clayhickman
+date: 2026-12-09
+tags:
+    - attack.stealth
+    - attack.t1218.011
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        Image|endswith: '\rundll32.exe'
+    selection_export:
+        CommandLine|contains:
+            - 'LaunchApplication'
+            - 'FileProtocolHandler'
+            - 'OpenURL'
+            - 'RouteTheCall'
+            - 'RegisterOCX'
+            - 'SetupInfObjectInstallAction'
+    condition: all of selection_*
+falsepositives:
+    - Legacy installers that use advpack or setupapi exports
+    - Applications that open URLs through url.dll
+level: medium

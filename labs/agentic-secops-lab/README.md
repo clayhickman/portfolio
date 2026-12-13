@@ -2,6 +2,8 @@
 
 *Status: in progress (as of 12 December 2026). The infrastructure, the monitored Windows endpoint and the read-only AI operator are built and verified, and two blind purple-team exercises have been run. Exercise 03 comes next.*
 
+**Short on time?** Read the five-minute [case study](./CASE-STUDY.md) first. Work samples: the AI operator's [exercise 02 investigation](./investigations/2026-12-09-exercise-02-investigation.md) and the [detection rules](./detections/) with their CI tests.
+
 ## Overview
 
 The lab is a small virtual data center on a Framework 13 laptop, built so an AI operator can work alongside a human analyst on real endpoint telemetry. LimaCharlie (organization `agentic-secops-lab`) is the detection and response platform; the first monitored endpoint is a hardened Windows 11 VM. The AI operator is a Claude Code session that investigates in LimaCharlie with read-only access: it explains and recommends, and the human analyst decides and acts.
@@ -310,6 +312,7 @@ The next milestone is purple-team exercise 03, aimed at the gaps the first two e
 - [x] Collect registry events and the Defender and PowerShell event logs; turn on script block logging
 - [x] Write, test and deploy the first five `lab-` detection rules
 - [x] Run blind purple-team exercises 01 and 02
+- [x] Publish the detection rules as code with unit tests, Sigma versions and CI ([`detections/`](./detections/))
 - [ ] Exercise 03: rules for machine-wide execution-policy changes and for `powershell -ExecutionPolicy Bypass -File` from `%TEMP%`; close the gap where a `reg.exe` Run key write produced no registry event; time how long a Defender exclusion must last before event 5007 is written (under 1 s, 10 s, 60 s); group the three overlapping exclusion alerts into one case
 - [ ] Map the LimaCharlie Academy curriculum to lab phases
 - [ ] Collect selected Sysmon events that the sensor does not cover (named pipes 17–18, WMI 19–21)
@@ -331,7 +334,7 @@ The build exercises the same skills a SOC or security engineering role tests, ea
 | Endpoint hardening | Key-only SSH scoped to one source address, password authentication off, Defender on, BitLocker state verified |
 | Windows administration | Offline driver loading, DISM and SFC repair, update troubleshooting, local accounts, firewall rules, services |
 | Telemetry engineering | Sysmon deployed with a maintained ATT&CK-mapped config; registry events, Defender and PowerShell logs and script block logging added to close gaps found in exercise 01; a silent collection-filter failure diagnosed |
-| Detection engineering | Five custom LimaCharlie D&R rules mapped to ATT&CK, unit-tested and replayed before deployment; overlapping sources so one missing event does not blind the detection |
+| Detection engineering | Five custom LimaCharlie D&R rules mapped to ATT&CK, unit-tested and replayed before deployment; overlapping sources so one missing event does not blind the detection; kept as [code](./detections/) with Sigma versions and CI checks |
 | Incident investigation | Process trees linked by atom rather than PID, false thread-injection alerts traced to PID reuse, clock skew found from event timestamps, every claim labelled observed, inferred or unknown |
 | Purple teaming | Blind exercises with Atomic Red Team, scored against an answer key for detection coverage, analyst autonomy and verdict agreement |
 | AI governance and access control | Read-only AI identity behind three independent layers; a failed boundary test found, fixed and retested; the credential kept out of the AI's reach |

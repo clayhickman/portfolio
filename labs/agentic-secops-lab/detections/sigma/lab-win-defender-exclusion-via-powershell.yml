@@ -1,0 +1,34 @@
+title: Microsoft Defender Exclusion Set From PowerShell
+id: 2d8a3a49-b7fb-4908-a3a4-12eb29a68f38
+status: experimental
+description: |
+    Detects a PowerShell script block calling Add-MpPreference or Set-MpPreference with an exclusion parameter.
+    Defender's own module proxy code (MSFT_MpPreference, Cmdletization) is filtered out; an attacker can add
+    those strings to evade the rule, so pair it with the registry rule.
+    Portable version of the LimaCharlie rule lab-win-defender-exclusion-via-powershell (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1685/
+author: clayhickman
+date: 2026-12-09
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+logsource:
+    category: ps_script
+    product: windows
+    definition: 'Requirements: Script Block Logging must be enabled'
+detection:
+    selection_cmdlet:
+        ScriptBlockText|contains:
+            - 'Add-MpPreference'
+            - 'Set-MpPreference'
+    selection_param:
+        ScriptBlockText|contains: 'Exclusion'
+    filter_module:
+        ScriptBlockText|contains:
+            - 'MSFT_MpPreference'
+            - 'Cmdletization'
+    condition: all of selection_* and not filter_module
+falsepositives:
+    - Administrators adding exclusions by hand or from deployment scripts
+level: medium

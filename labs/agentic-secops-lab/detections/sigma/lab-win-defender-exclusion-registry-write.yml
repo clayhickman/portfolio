@@ -1,0 +1,24 @@
+title: Write Under the Microsoft Defender Exclusions Registry Key
+id: 535e911f-d058-41a0-aa73-a0a5abdc5543
+status: experimental
+description: |
+    Detects any value written under the Defender Exclusions key. The writer is usually MsMpEng.exe itself,
+    so pivot to PowerShell script block logs or the process tree to find the user.
+    Portable version of the LimaCharlie rule lab-win-defender-exclusion-registry-write (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1685/
+author: clayhickman
+date: 2026-12-09
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+logsource:
+    category: registry_set
+    product: windows
+detection:
+    selection:
+        TargetObject|contains: '\Windows Defender\Exclusions'
+    condition: selection
+falsepositives:
+    - Administrators or management tools adding exclusions for line-of-business software
+level: medium
