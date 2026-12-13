@@ -1,0 +1,50 @@
+name: Detections
+
+# Validates the Agentic SecOps Lab detection rules on every change to them.
+# Runs fully offline from LimaCharlie: no API key or secret is used.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "labs/agentic-secops-lab/detections/**"
+      - ".github/workflows/detections.yml"
+  pull_request:
+    paths:
+      - "labs/agentic-secops-lab/detections/**"
+      - ".github/workflows/detections.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ATTACK_VERSION: "20.1"
+  ATTACK_SHA256: 539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: labs/agentic-secops-lab/detections
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: labs/agentic-secops-lab/detections/tools/requirements.txt
+
+      - name: Install pySigma and backends (pinned)
+        run: pip install -r tools/requirements.txt
+
+      - name: Download MITRE ATT&CK ${{ env.ATTACK_VERSION }} (pinned, checksum verified)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/enterprise-attack.json" \
+            "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-${ATTACK_VERSION}.json"
+          echo "${ATTACK_SHA256}  $RUNNER_TEMP/enterprise-attack.json" | sha256sum -c -
+
+      - name: Schema, unit tests, ATT&CK and Sigma checks; generated/ up to date
+        run: python tools/validate.py --attack-data "$RUNNER_TEMP/enterprise-attack.json" --check

@@ -1,0 +1,37 @@
+{
+  "name": "Agentic SecOps Lab detections",
+  "versions": {
+    "layer": "4.5",
+    "navigator": "5.1.0"
+  },
+  "domain": "enterprise-attack",
+  "description": "Techniques covered by the lab's custom LimaCharlie rules; score = number of rules.",
+  "gradient": {
+    "colors": [
+      "#c6dbef",
+      "#08519c"
+    ],
+    "minValue": 0,
+    "maxValue": 3
+  },
+  "techniques": [
+    {
+      "techniqueID": "T1218.011",
+      "score": 1,
+      "enabled": true,
+      "comment": "lab-win-rundll32-proxy-launcher"
+    },
+    {
+      "techniqueID": "T1547.001",
+      "score": 1,
+      "enabled": true,
+      "comment": "lab-win-run-key-added-with-reg"
+    },
+    {
+      "techniqueID": "T1685",
+      "score": 3,
+      "enabled": true,
+      "comment": "lab-win-defender-exclusion-added; lab-win-defender-exclusion-registry-write; lab-win-defender-exclusion-via-powershell"
+    }
+  ]
+}

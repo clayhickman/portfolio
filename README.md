@@ -1,6 +1,15 @@
 # Cybersecurity Portfolio
 
-A collection of practical security investigations, system hardening scripts, and technical documentation developed through simulated enterprise environments and independent laboratory work.
+Hands-on security operations work: building and monitoring endpoints, writing and testing detections, investigating incidents, and putting an AI agent to work in a SOC under strict guardrails.
+
+## Featured: Agentic SecOps Lab
+
+A home SOC on KVM/libvirt with LimaCharlie EDR, a monitored Windows 11 endpoint, and a read-only AI operator (Claude Code) that investigates alongside me. I run blind purple-team exercises against it and score detection coverage, the AI's findings and our verdict agreement. Between exercises 01 and 02, alerting rose from 2 of 7 attack steps to 5 of 7.
+
+- [Case study](./labs/agentic-secops-lab/CASE-STUDY.md): five-minute overview, results and what I learned
+- [Exercise 02 investigation](./labs/agentic-secops-lab/investigations/2026-12-09-exercise-02-investigation.md): a full investigation report (work sample)
+- [Detection rules](./labs/agentic-secops-lab/detections/): ATT&CK-mapped rules as code, with unit tests, Sigma versions and CI
+- [Build runbook](./labs/agentic-secops-lab/README.md): architecture, guardrails, and fifteen problems diagnosed and fixed
 
 ## Threat Hunting & Incident Investigation
 
@@ -17,7 +26,7 @@ A collection of practical security investigations, system hardening scripts, and
 
 ## Tools & Technologies
 
-Microsoft Azure, Microsoft Defender for Endpoint, Microsoft Sentinel, KQL, PowerShell, Windows Security, LimaCharlie, Sysmon, Linux (Arch), KVM/QEMU/libvirt, Btrfs, nftables/UFW, Bash.
+Microsoft Azure, Microsoft Defender for Endpoint, Microsoft Sentinel, KQL, PowerShell, Windows Security, LimaCharlie, Sysmon, Sigma, MITRE ATT&CK, Atomic Red Team, Claude Code (MCP), Linux (Arch), KVM/QEMU/libvirt, Btrfs, nftables/UFW, Bash, Python, GitHub Actions.
 
 ---
 

@@ -1,0 +1,25 @@
+title: Microsoft Defender Exclusion Added (Event 5007)
+id: a938e779-3344-4be1-bb51-2619ae5ad8da
+status: experimental
+description: |
+    Detects a Defender configuration change (event 5007) whose new value is under the Exclusions key.
+    Defender may write no 5007 for an exclusion that exists for under a second; pair with the registry rule.
+    Portable version of the LimaCharlie rule lab-win-defender-exclusion-added (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1685/
+author: clayhickman
+date: 2026-12-09
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+logsource:
+    product: windows
+    service: windefend
+detection:
+    selection:
+        EventID: 5007
+        NewValue|contains: '\Exclusions'
+    condition: selection
+falsepositives:
+    - Administrators or management tools adding exclusions for line-of-business software
+level: medium

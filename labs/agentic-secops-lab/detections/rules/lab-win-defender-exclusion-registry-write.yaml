@@ -1,0 +1,69 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-defender-exclusion-registry-write
+title: Write under the Microsoft Defender exclusions registry key
+status: deployed
+deployed: 2026-12-09
+attack:
+  - T1685
+data_sources:
+  - REGISTRY_WRITE
+description: >
+  Any value written under ...\Windows Defender\Exclusions (Paths, Processes, Extensions, IpAddresses).
+  This is the most reliable of the three exclusion rules: the registry write happens even when
+  Defender writes no event 5007, and it does not depend on script text an attacker controls.
+false_positives:
+  - Administrators or management tools adding exclusions for line-of-business software
+known_gaps:
+  - The writer recorded is Defender itself (MsMpEng.exe as SYSTEM), so the alert does not name the user. Pivot to PowerShell 4104 or the process tree around the alert time.
+  - Exclusions set by Group Policy are written under ...\Policies\Microsoft\Windows Defender\Exclusions, which this substring also matches; tamper-protected policy paths were not tested.
+history:
+  - "2026-12-09: REGISTRY_WRITE collection added after exercise 01; rule written, unit-tested on the real write, deployed."
+  - "2026-12-09: exercise 02. Fired for both exclusions, including the one that lasted 318 ms and produced no 5007."
+  - "2026-12-13: ATT&CK mapping changed from T1562.001 to T1685. tools/validate.py flagged T1562.001 as revoked when the rules were first published."
+attack_previous:
+  - T1562.001   # revoked in ATT&CK v20.1 (and earlier); replaced by T1685 under the Defense Impairment tactic
+sigma: ../sigma/lab-win-defender-exclusion-registry-write.yml
+rule:
+  detect:
+    event: REGISTRY_WRITE
+    op: and
+    rules:
+      - op: is windows
+      - op: contains
+        path: event/REGISTRY_KEY
+        value: \Windows Defender\Exclusions
+        case sensitive: false
+  respond:
+    - action: report
+      name: win-defender-exclusion-registry-write
+tests:
+  - name: Defender writes the C:\lab-big-test exclusion (exercise 02, existed for 318 ms)
+    source: reconstructed (lab key, prefix elided in the report)
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        PROCESS_ID: 3560
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\lab-big-test
+  - name: Process exclusion, mixed case
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\WINDOWS DEFENDER\exclusions\Processes\evil.exe
+  - name: Exclusion deleted (REGISTRY_DELETE is a different event type)
+    source: reconstructed
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_DELETE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\lab-big-test
+  - name: Ordinary Defender configuration write
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows Defender\Signature Updates\SignaturesLastUpdated

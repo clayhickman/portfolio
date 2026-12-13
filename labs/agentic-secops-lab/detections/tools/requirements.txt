@@ -1,0 +1,4 @@
+pySigma==2.4.0
+pySigma-backend-elasticsearch==2.2.1
+pySigma-backend-splunk==3.1.0
+PyYAML==6.0.4

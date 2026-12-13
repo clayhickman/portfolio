@@ -1,0 +1,78 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-defender-exclusion-added
+title: Microsoft Defender exclusion added (event 5007)
+status: deployed
+deployed: 2026-12-09
+attack:
+  - T1685
+data_sources:
+  - WEL (Microsoft-Windows-Windows Defender/Operational)
+description: >
+  Defender logs event 5007 when its configuration changes. This rule alerts when the new
+  value is under the Exclusions key, meaning a path, process or extension was excluded from
+  scanning. Attackers add exclusions before dropping tools so Defender ignores them.
+false_positives:
+  - Administrators or management tools (Intune, GPO) adding exclusions for line-of-business software
+known_gaps:
+  - "Defender wrote no 5007 for an exclusion that existed for 318 ms (exercise 02), so a short-lived exclusion is invisible to this rule. lab-win-defender-exclusion-registry-write caught it."
+  - The writer recorded is Defender itself (MsMpEng.exe as SYSTEM); only PowerShell 4104 ties the change to a user.
+history:
+  - "2026-12-08: exercise 01. A Defender exclusion raised no alert and the sensor collected no event recording it."
+  - "2026-12-09: Defender Operational log collected; rule written, unit-tested on real add and remove events, deployed."
+  - "2026-12-09: exercise 02. Fired for the first exclusion; did not fire for the 318 ms exclusion (no 5007 written)."
+  - "2026-12-13: ATT&CK mapping changed from T1562.001 to T1685. tools/validate.py flagged T1562.001 as revoked when the rules were first published."
+attack_previous:
+  - T1562.001   # revoked in ATT&CK v20.1 (and earlier); replaced by T1685 under the Defense Impairment tactic
+sigma: ../sigma/lab-win-defender-exclusion-added.yml
+rule:
+  detect:
+    event: WEL
+    op: and
+    rules:
+      - op: is windows
+      - op: is
+        path: event/EVENT/System/Channel
+        value: Microsoft-Windows-Windows Defender/Operational
+      - op: is
+        path: event/EVENT/System/EventID
+        value: '5007'
+      - op: contains
+        path: event/EVENT/EventData/New Value
+        value: \Exclusions
+        case sensitive: false
+  respond:
+    - action: report
+      name: win-defender-exclusion-added
+tests:
+  - name: Exclusion for C:\AtomicRedTeam added (exercise 02)
+    source: reconstructed (lab value, key prefix elided in the report)
+    expect: match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-Windows Defender/Operational, EventID: '5007'}
+          EventData:
+            New Value: HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\AtomicRedTeam = 0x0
+  - name: Exclusion removed (the old value holds the path, the new value is empty)
+    source: reconstructed (the real removal event did not match in LimaCharlie's rule test)
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-Windows Defender/Operational, EventID: '5007'}
+          EventData:
+            Old Value: HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths\C:\lab-test-exclusion = 0x0
+            New Value: ''
+  - name: Routine signature-update 5007
+    source: reconstructed (lab value name)
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-Windows Defender/Operational, EventID: '5007'}
+          EventData:
+            New Value: HKLM\SOFTWARE\Microsoft\Windows Defender\Signature Updates\LastSignatureUpdateResult = 0x0

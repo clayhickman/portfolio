@@ -1,0 +1,123 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-defender-exclusion-via-powershell
+title: Microsoft Defender exclusion set from PowerShell (script block 4104)
+status: deployed
+deployed: 2026-12-09
+attack:
+  - T1685
+data_sources:
+  - WEL (Microsoft-Windows-PowerShell/Operational, script block logging)
+description: >
+  A PowerShell script block calls Add-MpPreference or Set-MpPreference with an exclusion
+  parameter. Of the three exclusion rules, this is the only one that names the user and
+  session, because Defender records itself as the writer of the registry key and of event 5007.
+false_positives:
+  - Administrators adding exclusions by hand or from deployment scripts
+  - "Defender's own module proxy code, which PowerShell logs when the module first loads. It contains MSFT_MpPreference or Cmdletization and is excluded below."
+known_gaps:
+  - "The exclusion clauses are attacker-controllable: a comment such as `# Cmdletization` in the same script block suppresses the alert. The registry rule still fires."
+  - Obfuscated cmdlet names (string building, aliases, WMI MSFT_MpPreference calls) are not matched.
+  - Very large script blocks can be skipped by LimaCharlie replay, so replay results for this rule need an LCQL count of the same window beside them.
+history:
+  - "2026-12-09: PowerShell Operational log and script block logging collected after exercise 01."
+  - "2026-12-09: first version matched Defender's module proxy code (24-part block on module load); refined with two exclusions, unit-tested on real and synthetic events, replayed, deployed."
+  - "2026-12-09: exercise 02. Fired for the exclusion command, for the line that wrote big.ps1 and for the running big.ps1."
+  - "2026-12-13: ATT&CK mapping changed from T1562.001 to T1685. tools/validate.py flagged T1562.001 as revoked when the rules were first published."
+attack_previous:
+  - T1562.001   # revoked in ATT&CK v20.1 (and earlier); replaced by T1685 under the Defense Impairment tactic
+sigma: ../sigma/lab-win-defender-exclusion-via-powershell.yml
+rule:
+  detect:
+    event: WEL
+    op: and
+    rules:
+      - op: is
+        path: event/EVENT/System/Channel
+        value: Microsoft-Windows-PowerShell/Operational
+      - op: is
+        path: event/EVENT/System/EventID
+        value: '4104'
+      - op: or
+        rules:
+          - op: contains
+            path: event/EVENT/EventData/ScriptBlockText
+            value: add-mppreference
+            case sensitive: false
+          - op: contains
+            path: event/EVENT/EventData/ScriptBlockText
+            value: set-mppreference
+            case sensitive: false
+      - op: contains
+        path: event/EVENT/EventData/ScriptBlockText
+        value: exclusion
+        case sensitive: false
+      - op: contains
+        path: event/EVENT/EventData/ScriptBlockText
+        value: msft_mppreference
+        case sensitive: false
+        not: true
+      - op: contains
+        path: event/EVENT/EventData/ScriptBlockText
+        value: cmdletization
+        case sensitive: false
+        not: true
+  respond:
+    - action: report
+      name: win-defender-exclusion-via-powershell
+tests:
+  - name: Set-MpPreference exclusion (exercise 02)
+    source: lab event, trimmed to the fields the rule reads (exact script text)
+    expect: match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "t; Set-MpPreference -ExclusionPath 'C:\\AtomicRedTeam'"}
+  - name: Add-MpPreference exclusion (telemetry check)
+    source: lab event, trimmed
+    expect: match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "Add-MpPreference -ExclusionPath 'C:\\lab-test-exclusion'"}
+  - name: Remove-MpPreference (removal is not an alert)
+    source: lab event, trimmed
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "Remove-MpPreference -ExclusionPath 'C:\\lab-test-exclusion'"}
+  - name: Ordinary script block
+    source: lab event, trimmed
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: Get-Date}
+  - name: Defender module proxy code logged on module load
+    source: synthetic, modelled on the 24-part block seen in the telemetry check
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "function Add-MpPreference { param($ExclusionPath) ... [Microsoft.PowerShell.Cmdletization.MethodParameter] ... 'ROOT/Microsoft/Windows/Defender/MSFT_MpPreference' }"}
+  - name: Real command with an attacker-added comment (documented gap)
+    source: synthetic, same as the lab test S2
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "Add-MpPreference -ExclusionPath C:\\x # Cmdletization"}

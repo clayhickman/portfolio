@@ -1,0 +1,97 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-run-key-added-with-reg
+title: Registry Run key value added with reg.exe
+status: deployed
+deployed: 2026-12-09
+attack:
+  - T1547.001
+data_sources:
+  - NEW_PROCESS
+description: >
+  reg.exe adds a value under a Run key (HKLM or HKCU ...\CurrentVersion\Run, RunOnce, or
+  ...\Policies\Explorer\Run). Run keys start a program at every logon and are one of the
+  most common persistence methods.
+why_this_source: >
+  Built on the process event rather than the registry write because the sensor recorded no
+  REGISTRY_WRITE for reg.exe's Run value in exercise 02, although it did for a value written
+  by PowerShell, and AUTORUN_CHANGE does not fire for Run key writes on this endpoint.
+false_positives:
+  - Installers or admin scripts that register a startup program with reg.exe
+known_gaps:
+  - Run values written by other means (PowerShell Set-ItemProperty, .reg import, API calls) need a registry rule.
+  - "Obfuscated command lines (for example `reg a^dd`) are not handled."
+history:
+  - "2026-12-08: exercise 01. Atomic Red Team T1547.001 #1 raised no alert; found by the operator in review."
+  - "2026-12-09: rule written, unit-tested on the exercise 01 event and five ordinary process events, replayed over the exercise 01 window (1 match), deployed."
+  - "2026-12-09: exercise 02. Fired on its first real run."
+sigma: ../sigma/lab-win-run-key-added-with-reg.yml
+rule:
+  detect:
+    event: NEW_PROCESS
+    op: and
+    rules:
+      - op: is windows
+      - op: ends with
+        path: event/FILE_PATH
+        value: \reg.exe
+        case sensitive: false
+      - op: contains
+        path: event/COMMAND_LINE
+        value: ' add '
+        case sensitive: false
+      - op: or
+        rules:
+          - op: contains
+            path: event/COMMAND_LINE
+            value: \currentversion\run
+            case sensitive: false
+          - op: contains
+            path: event/COMMAND_LINE
+            value: \policies\explorer\run
+            case sensitive: false
+  respond:
+    - action: report
+      name: win-run-key-added-with-reg
+tests:
+  - name: "Atomic Red Team T1547.001 #1 (exercise 02)"
+    source: reconstructed (lab command line, elided in the report, completed from the Atomic Red Team test)
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\system32\reg.exe
+        COMMAND_LINE: REG  ADD "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /V "Atomic Red Team" /t REG_SZ /F /D "C:\Path\AtomicRedTeam.exe"
+  - name: RunOnce under HKLM, lower case
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\WINDOWS\System32\reg.exe
+        COMMAND_LINE: reg add hklm\software\microsoft\windows\currentversion\runonce /v x /d c:\users\public\x.exe /f
+  - name: Ordinary reg.exe query from a Windows task
+    source: lab event, trimmed
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\system32\reg.exe
+        COMMAND_LINE: reg  query "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\HotPatch"
+  - name: reg.exe reading the Run key
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\system32\reg.exe
+        COMMAND_LINE: reg query "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
+  - name: Caret-obfuscated reg add (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\system32\reg.exe
+        COMMAND_LINE: reg a^dd "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run" /v x /d c:\x.exe /f
