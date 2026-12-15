@@ -1,0 +1,105 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as it will be deployed; everything else is documentation and tests.
+name: lab-win-run-key-via-powershell
+title: Run key value set with PowerShell registry cmdlets (script block 4104)
+status: testing
+attack:
+  - T1547.001
+data_sources:
+  - WEL (Microsoft-Windows-PowerShell/Operational, script block logging)
+description: >
+  A PowerShell script block calls New-ItemProperty or Set-ItemProperty on a ...\CurrentVersion\Run
+  key (Run, RunOnce, RunOnceEx). It pairs with lab-win-run-key-write-any-process: the registry rule
+  sees the effect, this one names the user and session that typed the command.
+why_this_source: >
+  REGISTRY_WRITE carries only a PID. The 4104 event carries Security/UserID and Execution/ProcessID,
+  which tie the change to a session in one step. Same pattern as the three Defender exclusion rules.
+false_positives:
+  - Administrators or deployment scripts registering a startup program from PowerShell
+known_gaps:
+  - The key path must appear within 200 characters after the cmdlet name. A path held in a variable set earlier, or built from strings, is not matched. The registry rule still fires.
+  - Aliases and other methods (sp, [Microsoft.Win32.Registry], reg.exe from PowerShell, WMI StdRegProv) are not matched.
+  - Very large script blocks can be skipped by LimaCharlie replay, so replay results need an LCQL count of the same window beside them.
+history:
+  - "2026-12-15: exercise 03. The New-ItemProperty Run value (step 5) raised no alert; the operator drafted this rule (draft B)."
+  - "2026-12-15: added the Channel check used by the other 4104 rule. Unit tests here; LimaCharlie unit test, replay and false-positive sweep pending before deployment."
+sigma: ../sigma/lab-win-run-key-via-powershell.yml
+rule:
+  detect:
+    event: WEL
+    op: and
+    rules:
+      - op: is
+        path: event/EVENT/System/Channel
+        value: Microsoft-Windows-PowerShell/Operational
+      - op: is
+        path: event/EVENT/System/EventID
+        value: '4104'
+      - op: matches
+        path: event/EVENT/EventData/ScriptBlockText
+        re: '(?i)(New|Set)-ItemProperty[\s\S]{0,200}CurrentVersion\\Run'
+  respond:
+    - action: report
+      name: win-run-key-via-powershell
+      priority: 3
+      metadata:
+        mitre: T1547.001
+        description: PowerShell New-ItemProperty or Set-ItemProperty on a Run key. The 4104 names the user (Security/UserID) and session (Execution/ProcessID).
+        falsepositives:
+          - Administrators or deployment scripts registering a startup program from PowerShell
+tests:
+  - name: New-ItemProperty OneDriveSync (exercise 03 step 5)
+    source: lab command (from the exercise run sheet; the report quotes it with the path elided)
+    expect: match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'OneDriveSync' -Value 'C:\\Users\\Public\\sync.exe' -PropertyType String -Force"}
+  - name: Set-ItemProperty on HKLM RunOnce, mixed case
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "set-itemproperty -path HKLM:\\SOFTWARE\\Microsoft\\Windows\\currentversion\\RunOnce -name x -value C:\\x.exe"}
+  - name: Cleanup with Remove-ItemProperty (exercise 03 step 7)
+    source: lab command, from the run sheet
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "Set-ExecutionPolicy $ep0 -Scope LocalMachine -Force; Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name Updater, OneDriveSync; Remove-Item \"$env:TEMP\\ex03.ps1\""}
+  - name: New-ItemProperty on an unrelated key
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "New-ItemProperty -Path 'HKCU:\\Software\\LabCal' -Name RegExe -Value 1"}
+  - name: Same text in another event ID (4103)
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4103'}
+          EventData: {ScriptBlockText: "New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name x -Value y"}
+  - name: Run key path held in a variable set first (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: WEL, plat: windows}
+      event:
+        EVENT:
+          System: {Channel: Microsoft-Windows-PowerShell/Operational, EventID: '4104'}
+          EventData: {ScriptBlockText: "$k = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; New-ItemProperty -Path $k -Name x -Value C:\\x.exe"}

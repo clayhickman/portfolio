@@ -11,8 +11,14 @@ The custom LimaCharlie detection and response (D&R) rules deployed in the [Agent
 | [`lab-win-defender-exclusion-added`](./rules/lab-win-defender-exclusion-added.yaml) | T1685 | Defender event 5007 | Exercise 01's Defender exclusion left no trace at all |
 | [`lab-win-defender-exclusion-registry-write`](./rules/lab-win-defender-exclusion-registry-write.yaml) | T1685 | Registry write | The same gap, from a second, independent source |
 | [`lab-win-defender-exclusion-via-powershell`](./rules/lab-win-defender-exclusion-via-powershell.yaml) | T1685 | PowerShell 4104 | The only source that names the user: Defender logs itself as the writer of the other two |
+| [`lab-win-powershell-execution-policy-changed`](./rules/lab-win-powershell-execution-policy-changed.yaml) | T1059.001 | Registry write and delete | Exercises 01 and 02 changed the execution policy with no alert. Exercise 03 caught the change but missed the restore, which deletes the value; the rule now matches deletes too |
+| [`lab-win-powershell-bypass-file-from-temp`](./rules/lab-win-powershell-bypass-file-from-temp.yaml) | T1059.001 | Process creation | Exercise 02 ran a script from `%TEMP%` with `-ExecutionPolicy Bypass` and nothing alerted on the launch |
+| [`lab-win-run-key-write-any-process`](./rules/lab-win-run-key-write-any-process.yaml) (testing) | T1547.001 | Registry write | Exercise 03 wrote a Run value with PowerShell `New-ItemProperty`; the `reg.exe` rule could not see it |
+| [`lab-win-run-key-via-powershell`](./rules/lab-win-run-key-via-powershell.yaml) (testing) | T1547.001 | PowerShell 4104 | Names the user and session for the same write, which the registry event cannot |
 
 The three exclusion rules overlap on purpose. In exercise 02, an exclusion that existed for 318 ms produced no event 5007, so the first rule could not see it. The registry rule caught it.
+
+The Run-key rules follow the same pattern: one rule on the registry effect, which any tool produces, and tool-specific rules on top that say who did it. Rules marked *testing* pass the checks here but are not yet deployed in LimaCharlie.
 
 ## Layout
 
@@ -30,7 +36,7 @@ Each rule file records its ATT&CK techniques, data sources, false positives, **k
 **Before deployment, in LimaCharlie.**
 
 1. **Unit tests** for every rule with `test_dr_rule_events`: real lab events fetched by atom ID, plus ordinary events as negatives.
-2. **Replay** with `replay_dr_rule` for the two process rules (over the exercise 01 session) and the PowerShell rule (over the test window). Each had to match its one known event and nothing else. Replay skips oversized events such as large PowerShell script blocks, so its processed count is checked against an LCQL count of the same window.
+2. **Replay** with `replay_dr_rule` over the exercise session that exposed the gap (for example, the exercise 01 session for the two process rules). Each had to match its one known event and nothing else. Replay skips oversized events such as large PowerShell script blocks, so its processed count is checked against an LCQL count of the same window.
 3. **False-positive check** with LCQL for the PowerShell rule, which led to excluding Defender's own module code.
 
 **On every change, in CI** ([workflow](../../../.github/workflows/detections.yml)), with no LimaCharlie credentials:

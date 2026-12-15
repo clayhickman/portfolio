@@ -1,0 +1,119 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as it will be deployed; everything else is documentation and tests.
+name: lab-win-run-key-write-any-process
+title: Registry Run key value written by any process
+status: testing
+attack:
+  - T1547.001
+data_sources:
+  - REGISTRY_WRITE
+description: >
+  A value is written under a Run, RunOnce or RunOnceEx key (HKLM, HKCU or WOW6432Node) or under
+  ...\Policies\Explorer\Run, by any process. It keys on the registry effect, so it covers PowerShell,
+  .reg imports and API calls as well as reg.exe. Edge's own autolaunch value is excluded.
+why_this_source: >
+  Exercise 03 wrote two Run values: one with reg.exe, which lab-win-run-key-added-with-reg caught, and
+  one with PowerShell New-ItemProperty, which no rule saw. Coverage should key on the effect, with
+  tool-specific rules (reg.exe, PowerShell 4104) on top for attribution. REGISTRY_WRITE carries only
+  PROCESS_ID, so pivot to the writer through routing/parent.
+false_positives:
+  - Software installers and updaters (OneDrive, Teams, Zoom) registering autostart
+known_gaps:
+  - "Any value named MicrosoftEdgeAutoLaunch_<hex> is excluded, including one an attacker names that way."
+  - RunOnceEx entries that live in numbered subkeys (RunOnceEx\0001\Depend) are not matched; only values directly under the key are.
+  - Deletes are not matched. Removing a Run value takes persistence away, so it is cleanup rather than an attack step.
+  - "Other autostart locations (Winlogon Shell/Userinit, services, startup folder, scheduled tasks) need their own rules."
+history:
+  - "2026-12-15: exercise 03. The New-ItemProperty Run value (step 5, telemetry-only by design) raised no alert; the operator drafted this rule (draft A)."
+  - "2026-12-15: added is windows and the Policies\\Explorer\\Run key, to match lab-win-run-key-added-with-reg's scope. Unit tests here; LimaCharlie unit test, replay and false-positive sweep pending before deployment."
+sigma: ../sigma/lab-win-run-key-write-any-process.yml
+rule:
+  detect:
+    event: REGISTRY_WRITE
+    op: and
+    rules:
+      - op: is windows
+      - op: matches
+        path: event/REGISTRY_KEY
+        re: '(?i)\\Software\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\(Run(Once)?(Ex)?|Policies\\Explorer\\Run)\\[^\\]+$'
+      - op: matches
+        not: true
+        path: event/REGISTRY_KEY
+        re: '(?i)\\Run\\MicrosoftEdgeAutoLaunch_[0-9A-F]+$'
+  respond:
+    - action: report
+      name: win-run-key-write-any-process
+      priority: 3
+      metadata:
+        mitre: T1547.001
+        description: A Run/RunOnce value was written by any process. REGISTRY_WRITE carries only PROCESS_ID; pivot to the process via routing/parent.
+        falsepositives:
+          - Software installers and updaters (Edge, OneDrive, Teams) registering autostart
+tests:
+  - name: New-ItemProperty OneDriveSync from PowerShell (exercise 03 step 5, no alert at the time)
+    source: reconstructed (lab key, SID and path elided in the report)
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        PROCESS_ID: 6388
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\OneDriveSync
+  - name: reg.exe adds Updater (exercise 03 step 4)
+    source: reconstructed
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        PROCESS_ID: 5952
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Updater
+  - name: HKLM RunOnce under WOW6432Node
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce\x
+  - name: Policies\Explorer\Run
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run\x
+  - name: Edge autolaunch value (seen in exercise 03 outside the session)
+    source: reconstructed (hex suffix shortened)
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\MicrosoftEdgeAutoLaunch_0A1B2C3D
+  - name: Similar key name that is not an autostart key
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\RunNotification\StartupTNotiOneDrive
+  - name: Run value deleted (cleanup, exercise 03 step 7)
+    source: reconstructed
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_DELETE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\OneDriveSync
+  - name: Attacker names the value like Edge's (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\MicrosoftEdgeAutoLaunch_DEADBEEF
+  - name: RunOnceEx entry in a numbered subkey (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnceEx\0001\Depend\1

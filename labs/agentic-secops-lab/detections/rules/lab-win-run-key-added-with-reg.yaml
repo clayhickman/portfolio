@@ -19,12 +19,14 @@ why_this_source: >
 false_positives:
   - Installers or admin scripts that register a startup program with reg.exe
 known_gaps:
-  - Run values written by other means (PowerShell Set-ItemProperty, .reg import, API calls) need a registry rule.
+  - Run values written by other means (PowerShell Set-ItemProperty, .reg import, API calls) are not matched. lab-win-run-key-write-any-process covers them from the registry side.
   - "Obfuscated command lines (for example `reg a^dd`) are not handled."
 history:
   - "2026-12-08: exercise 01. Atomic Red Team T1547.001 #1 raised no alert; found by the operator in review."
   - "2026-12-09: rule written, unit-tested on the exercise 01 event and five ordinary process events, replayed over the exercise 01 window (1 match), deployed."
   - "2026-12-09: exercise 02. Fired on its first real run."
+  - "2026-12-13: calibration. reg.exe Run-key writes were all collected as REGISTRY_WRITE, so the exercise 02 collection gap did not reproduce; its cause is still unknown."
+  - "2026-12-15: exercise 03. Fired on reg.exe ADD of the Updater value. The PowerShell-written OneDriveSync value raised nothing, which led to lab-win-run-key-write-any-process."
 sigma: ../sigma/lab-win-run-key-added-with-reg.yml
 rule:
   detect:

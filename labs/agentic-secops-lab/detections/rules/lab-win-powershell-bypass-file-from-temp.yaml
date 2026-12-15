@@ -1,0 +1,145 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+# The dash class [-/–—―] holds the literal characters U+2013, U+2014 and U+2015, so the regex
+# reads the same in LimaCharlie (Go RE2) and in tools/dr_eval.py (Python re).
+name: lab-win-powershell-bypass-file-from-temp
+title: PowerShell runs a script from a temp folder with the execution policy bypassed
+status: deployed
+deployed: 2026-12-13
+attack:
+  - T1059.001
+data_sources:
+  - NEW_PROCESS
+description: >
+  powershell.exe or pwsh.exe starts with -ExecutionPolicy Bypass or Unrestricted and -File pointing
+  into a user or Windows temp folder. Dropping a script in %TEMP% and running it past the policy
+  check is a common second stage after a download or a macro.
+why_this_source: >
+  The command line is the only place a process-scope bypass shows: it writes nothing to the registry,
+  so lab-win-powershell-execution-policy-changed cannot see it.
+false_positives:
+  - Installers, Intune or other management agents that stage scripts in %TEMP% or C:\Windows\Temp
+known_gaps:
+  - "A script started through -Command (`-Command \"& C:\\...\\Temp\\x.ps1\"`) is not matched, nor one run by relative path after changing into %TEMP%."
+  - A renamed copy of powershell.exe is not matched (the rule checks FILE_PATH).
+  - "If -ExecutionPolicy Bypass comes after -File, PowerShell passes it to the script as an argument, but the rule still matches. Harmless in practice."
+history:
+  - "2026-12-09: exercise 02. powershell.exe -ExecutionPolicy Bypass -File ...\\Temp\\big.ps1 raised no alert of its own; the operator drafted a rule."
+  - "2026-12-13: rule written from the operator's draft: any switch prefix (- / and the three Unicode dashes), any parameter abbreviation PowerShell accepts, -ExecutionPolicy:Bypass, quoted values, Unrestricted, 8.3 user names. Regexes checked in RE2 and Python. Unit-tested, replayed over the exercise 02 window (1 match), checked for false positives, deployed."
+  - "2026-12-15: exercise 03. Fired on its first real run (powershell.exe -ep bypass -f ...\\Temp\\ex03.ps1)."
+sigma: ../sigma/lab-win-powershell-bypass-file-from-temp.yml
+rule:
+  detect:
+    event: NEW_PROCESS
+    op: and
+    rules:
+      - op: is windows
+      - op: matches
+        path: event/FILE_PATH
+        re: '(?i)\\(powershell|pwsh)\.exe$'
+      - op: matches
+        path: event/COMMAND_LINE
+        re: '(?i)(^|\s)[-/–—―](ep|ex[a-z]*)(\s+|:)["'']?(bypass|unrestricted)\b'
+      - op: matches
+        path: event/COMMAND_LINE
+        re: '(?i)(^|\s)[-/–—―]f[a-z]*\s+["'']?([a-z]:\\users\\[^\\"]+\\appdata\\local\\temp|[a-z]:\\windows\\temp)\\'
+  respond:
+    - action: report
+      name: win-powershell-bypass-file-from-temp
+      priority: 3
+      metadata:
+        mitre: T1059.001
+        description: PowerShell runs a script from a temp folder with the execution policy bypassed or set to Unrestricted
+        falsepositives:
+          - Installers, Intune or other management agents that stage scripts in %TEMP% or C:\Windows\Temp
+tests:
+  - name: Exercise 03 step 3
+    source: lab event, trimmed to the fields the rule reads
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell.exe -ep bypass -f C:\Users\analyst\AppData\Local\Temp\ex03.ps1
+  - name: Exercise 02 big.ps1
+    source: lab event, trimmed
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell.exe -ExecutionPolicy Bypass -File C:\Users\analyst\AppData\Local\Temp\big.ps1
+  - name: 8.3 user name, quoted path in a subfolder
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell.exe -ep bypass -f "C:\Users\ANALYS~1\AppData\Local\Temp\x\y.ps1"
+  - name: Slash switches, Unrestricted, Windows temp
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell /exec Unrestricted /File C:\Windows\Temp\a.ps1
+  - name: En dashes instead of hyphens
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell –ExecutionPolicy Bypass –File C:\Windows\Temp\a.ps1
+  - name: pwsh with colon syntax and a quoted value
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Program Files\PowerShell\7\pwsh.exe
+        COMMAND_LINE: pwsh -ExecutionPolicy:'Bypass' -File C:\Users\analyst\AppData\Local\Temp\a.ps1
+  - name: RemoteSigned is not a bypass
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell -ExecutionPolicy RemoteSigned -File C:\Users\analyst\AppData\Local\Temp\a.ps1
+  - name: Bypass for a script outside temp folders
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell -ExecutionPolicy Bypass -File C:\Tools\a.ps1
+  - name: Encoded command (exercise 02)
+    source: lab event, trimmed (encoded text shortened)
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell.exe -e JgAgACgAZwBjAG0A
+  - name: Script started through -Command (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell -ExecutionPolicy Bypass -Command "& C:\Users\analyst\AppData\Local\Temp\a.ps1"
+  - name: Renamed powershell.exe (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Users\Public\ps.exe
+        COMMAND_LINE: ps.exe -ep bypass -f C:\Users\analyst\AppData\Local\Temp\a.ps1

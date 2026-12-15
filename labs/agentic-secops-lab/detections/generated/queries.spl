@@ -9,8 +9,20 @@ TargetObject="*\\Windows Defender\\Exclusions*"
 // lab-win-defender-exclusion-via-powershell
 (ScriptBlockText IN ("*Add-MpPreference*", "*Set-MpPreference*")) ScriptBlockText="*Exclusion*" NOT (ScriptBlockText IN ("*MSFT_MpPreference*", "*Cmdletization*"))
 
+// lab-win-powershell-bypass-file-from-temp
+(Image IN ("*\\powershell.exe", "*\\pwsh.exe")) (CommandLine="* -ep *" OR CommandLine="* /ep *" OR CommandLine="* –ep *" OR CommandLine="* —ep *" OR CommandLine="* ―ep *" OR CommandLine="* -ep:*" OR CommandLine="* /ep:*" OR CommandLine="* –ep:*" OR CommandLine="* —ep:*" OR CommandLine="* ―ep:*" OR CommandLine="* -ex*" OR CommandLine="* /ex*" OR CommandLine="* –ex*" OR CommandLine="* —ex*" OR CommandLine="* ―ex*") (CommandLine IN ("*bypass*", "*unrestricted*")) (CommandLine="* -f*" OR CommandLine="* /f*" OR CommandLine="* –f*" OR CommandLine="* —f*" OR CommandLine="* ―f*") (CommandLine IN ("*\\AppData\\Local\\Temp\\*", "*:\\Windows\\Temp\\*"))
+
+// lab-win-powershell-execution-policy-changed
+TargetObject IN ("*\\ShellIds\\Microsoft.PowerShell\\ExecutionPolicy", "*\\Policies\\Microsoft\\Windows\\PowerShell\\ExecutionPolicy")
+
 // lab-win-run-key-added-with-reg
 Image="*\\reg.exe" CommandLine="* add *" (CommandLine IN ("*\\CurrentVersion\\Run*", "*\\Policies\\Explorer\\Run*"))
+
+// lab-win-run-key-via-powershell
+(ScriptBlockText IN ("*New-ItemProperty*", "*Set-ItemProperty*")) ScriptBlockText="*CurrentVersion\\Run*"
+
+// lab-win-run-key-write-any-process
+(TargetObject IN ("*\\Microsoft\\Windows\\CurrentVersion\\Run\\*", "*\\Microsoft\\Windows\\CurrentVersion\\RunOnce\\*", "*\\Microsoft\\Windows\\CurrentVersion\\RunOnceEx\\*", "*\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\Run\\*")) NOT TargetObject="*\\Run\\MicrosoftEdgeAutoLaunch_*"
 
 // lab-win-rundll32-proxy-launcher
 Image="*\\rundll32.exe" (CommandLine IN ("*LaunchApplication*", "*FileProtocolHandler*", "*OpenURL*", "*RouteTheCall*", "*RegisterOCX*", "*SetupInfObjectInstallAction*"))
