@@ -12,7 +12,7 @@ A small virtual SOC on a Linux laptop, built and run by me:
 
 - **A monitored Windows 11 endpoint** on KVM/libvirt, on a segmented network that reaches the internet only through a VPN kill switch, with scripted baselines so every exercise starts from a known state.
 - **LimaCharlie EDR** collecting process, network, DNS and registry events, plus the Defender and PowerShell event logs with script block logging.
-- **Five custom detection rules**, mapped to MITRE ATT&CK and kept as [detection-as-code](./detections/) with unit tests and Sigma versions for Splunk and Elastic, checked by CI on every change.
+- **Nine custom detection rules**, mapped to MITRE ATT&CK and kept as [detection-as-code](./detections/) with unit tests and Sigma versions for Splunk and Elastic, checked by CI on every change.
 - **An AI operator** (Claude Code with LimaCharlie's MCP server) that investigates and recommends but cannot act. Three independent guardrail layers enforce that, and a live test proves it.
 - **Blind purple-team exercises.** I run an attack sequence from a private answer key, the operator investigates what it can see, and then I score the run.
 
@@ -29,18 +29,18 @@ flowchart LR
 
 ## Results so far
 
-Both exercises are scored on the same seven answer-key steps: a Defender exclusion, a weakened execution policy, a tool download, and four ATT&CK techniques (encoded PowerShell, a scheduled task, a Run key, and a `rundll32` proxy launch). Exercise 02 also added a script that set and removed a second exclusion within a second.
+Exercises 01 and 02 are scored on the same seven answer-key steps: a Defender exclusion, a weakened execution policy, a tool download, and four ATT&CK techniques (encoded PowerShell, a scheduled task, a Run key, and a `rundll32` proxy launch). Exercise 02 also added a script that set and removed a second exclusion within a second. Exercise 03 used seven new steps aimed at the gaps: the execution policy at machine and process scope, a script run from `%TEMP%` with the policy bypassed, Run keys written two ways, a Defender exclusion, and a cleanup that put everything back. Two of its steps were left without a rule on purpose, to test whether the operator finds them from telemetry alone.
 
-| | Exercise 01 (8 Dec) | Exercise 02 (9 Dec) |
-| --- | --- | --- |
-| Steps that raised an alert | 2 of 7 | **5 of 7** |
-| Steps the AI operator found | 5 of 7 | **6 of 7** |
-| Verdict agreement with the analyst | Differed (the operator correctly left authorization open) | Agreed |
-| What changed in between | | Registry and event-log collection, script block logging, five new rules, new operator rules |
+| | Exercise 01 (8 Dec) | Exercise 02 (9 Dec) | Exercise 03 (15 Dec) |
+| --- | --- | --- | --- |
+| Steps that raised an alert | 2 of 7 | 5 of 7 | 4 of 7 (4 of the 5 meant to alert) |
+| Steps the AI operator found | 5 of 7 | 6 of 7 | **7 of 7** |
+| Verdict agreement with the analyst | Differed (the operator correctly left authorization open) | Agreed | Agreed |
+| What changed before it | | Registry and event-log collection, script block logging, five new rules, new operator rules | Two execution-policy rules, a calibration session timing Defender's event 5007, alert grouping into cases, new operator rules |
 
-The two steps still without an alert are a tool download and the execution-policy change. Rules for the execution-policy gap are drafted for exercise 03.
+Exercise 03's one missing alert was the cleanup. Restoring the execution policy to `Undefined` deletes the registry value, and the rule watched only writes. The rule now matches deletes too, and two new Run-key rules cover the PowerShell-written Run value that no rule saw. The operator tested all three against the exercise session and nine days of telemetry before I deployed them: find, fix, retest.
 
-## Four findings I'd talk about in an interview
+## Five findings I'd talk about in an interview
 
 **1. The "read-only" AI wasn't, and the test caught it.** In a planned boundary test, I authorized the operator to make one isolation call, expecting LimaCharlie to refuse it. Instead the host was isolated. Root cause: the operator's API key had been created under my owner account, so it carried owner permissions. The only control that had held was the model's own instructions, and instructions are not access control. I rebuilt the identity, kept the key in the OS keyring out of the AI's reach, and wrote [`lc-operator-check`](./scripts/lc-operator-check) to verify the permissions. The retest was refused with `401 missing permission sensor.task`. ([Write-up](./README.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
 
@@ -49,6 +49,8 @@ The two steps still without an alert are a tool download and the execution-polic
 **3. The AI's miss became a rule, not an excuse.** The operator missed the execution-policy change in both exercises. In exercise 02 the evidence was collected, but it only searched for what the alerts implied. Its rules now require listing every script block and every registry write of a session in scope, and the miss is documented in its own report. ([Report, "Operator miss"](./investigations/2026-12-09-exercise-02-investigation.md#operator-miss-execution-policy-change))
 
 **4. CI caught a stale ATT&CK mapping.** When I moved the rules into this repository, the validator checked every technique against the current MITRE ATT&CK release and failed: T1562.001 (Impair Defenses: Disable or Modify Tools) has been revoked and replaced by T1685 in the new Defense Impairment tactic. The three exclusion rules now map to T1685, with the old ID kept for reference.
+
+**5. The alert that didn't fire was on the cleanup, not the attack.** In exercise 03 every attack step alerted as planned, but the step that restored the execution policy did not: setting it back to `Undefined` deletes the value instead of writing it. The operator reported the restore but didn't ask whether a rule should have fired on it. Two fixes followed: the rule now matches deletes, and the operator's rules now say to check every state change, reverts included, for its expected alert. ([Rule](./detections/rules/lab-win-powershell-execution-policy-changed.yaml))
 
 ## How the AI operator is held to an evidence standard
 
@@ -63,14 +65,14 @@ The two steps still without an alert are a tool download and the execution-polic
 | Sample | What it shows |
 | --- | --- |
 | [Exercise 02 investigation](./investigations/2026-12-09-exercise-02-investigation.md) | The AI operator's full report: timeline, process tree, ATT&CK mapping, 88-entry query log, its own miss, and scoring |
-| [Detection rules](./detections/) | Five LimaCharlie rules with ATT&CK mapping, false positives, known gaps and unit tests; Sigma versions converted to Splunk SPL and Elastic ES\|QL |
+| [Detection rules](./detections/) | Nine LimaCharlie rules with ATT&CK mapping, false positives, known gaps and unit tests; Sigma versions converted to Splunk SPL and Elastic ES\|QL |
 | [Build runbook](./README.md) | Architecture, network isolation, fifteen problems diagnosed and fixed, operations |
 | [Scripts](./scripts/) | Baseline and restore, safe shutdown, keyring-backed MCP authentication, permission check |
 
 ## What's next
 
-- **Exercise 03.** Rules for the execution-policy gaps, a timing test for when Defender writes event 5007, and a fix for a `reg.exe` registry collection gap.
 - **Automated first-pass triage.** When a detection fires, the operator drafts a triage report on its own (still read-only), and I measure time to triage.
 - **A Linux endpoint** and cross-platform rules.
+- **Exercise 04**, including a rerun of the sub-second exclusion step that a pasted note broke in exercise 03.
 
 *Tools: LimaCharlie EDR, Sysmon, Windows event logs, PowerShell, Claude Code with MCP, Sigma, pySigma, MITRE ATT&CK, Atomic Red Team, KVM/QEMU/libvirt, Btrfs, nftables/UFW, Bash, Python, GitHub Actions.*

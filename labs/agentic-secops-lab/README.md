@@ -1,6 +1,6 @@
 # Agentic SecOps Lab — Build Runbook
 
-*Status: in progress (as of 12 December 2026). The infrastructure, the monitored Windows endpoint and the read-only AI operator are built and verified, and two blind purple-team exercises have been run. Exercise 03 comes next.*
+*Status: in progress (as of 18 December 2026). The infrastructure, the monitored Windows endpoint and the read-only AI operator are built and verified, and three blind purple-team exercises have been run. Automated first-pass triage comes next.*
 
 **Short on time?** Read the five-minute [case study](./CASE-STUDY.md) first. Work samples: the AI operator's [exercise 02 investigation](./investigations/2026-12-09-exercise-02-investigation.md) and the [detection rules](./detections/) with their CI tests.
 
@@ -18,9 +18,9 @@ The infrastructure is general-purpose: the same storage, network and baseline to
 | Networks | `secops-net` (internet through Mullvad only), `isolated-net` (no forwarding) |
 | Endpoint | `win11-ep01`: Windows 11 Pro 26300.10248, Defender on, Sysmon 15.22, PowerShell script block logging, SSH key-only, QEMU guest agent |
 | Recovery | [`vm-baseline.sh`](./scripts/vm-baseline.sh) / [`vm-restore.sh`](./scripts/vm-restore.sh) / [`vm-shutdown.sh`](./scripts/vm-shutdown.sh), restore tested |
-| Detection platform | LimaCharlie sensor on `win11-ep01`; Soteria EDR managed rules plus five custom `lab-` rules; registry events and the Defender and PowerShell event logs collected |
+| Detection platform | LimaCharlie sensor on `win11-ep01`; Soteria EDR managed rules plus nine custom `lab-` rules; registry events and the Defender and PowerShell event logs collected |
 | AI operator | Claude Code with LimaCharlie's `lc-essentials` plugin and MCP server; read-only identity behind three guardrail layers, verified by a live boundary test |
-| Exercises | Two blind purple-team exercises (8 and 9 December), scored for detection coverage, operator autonomy and verdict agreement |
+| Exercises | Three blind purple-team exercises (8, 9 and 15 December), scored for detection coverage, operator autonomy and verdict agreement |
 
 ## Architecture
 
@@ -94,8 +94,10 @@ Each phase was verified before the next began. Phases are listed in build order,
 | 12 | Guest clock | Windows time zone corrected to Central; `w32time` set to automatic and syncing | `tzutil /g` shows Central; `w32time` Running; process creation times agree with sensor timestamps (see Problems found and fixed) |
 | 13 | AI operator | Claude Code workspace with the `lc-essentials` plugin, LimaCharlie's hosted MCP server, a dedicated read-only LimaCharlie user and keyring-based authentication | [`lc-operator-check`](./scripts/lc-operator-check) exit 0 (read-only); an authorized isolation call refused with `401 missing permission sensor.task` |
 | 14 | Extra telemetry | Registry events (`REGISTRY_CREATE`, `REGISTRY_WRITE`, `REGISTRY_DELETE`); the `Microsoft-Windows-Windows Defender/Operational` and `Microsoft-Windows-PowerShell/Operational` event logs; PowerShell script block logging (event 4104) | Planned exclusion add and remove produced registry events and Defender event 5007; 4104 arrived after a collection-filter fix (see Problems found and fixed) |
-| 15 | Custom detections | Five `lab-` rules: Run key added with `reg.exe` (T1547.001), `rundll32` proxy launcher (T1218.011), and Defender exclusions from three independent sources (event 5007, the registry key, and 4104 script text) (T1562.001) | Unit tests against real lab events, with ordinary and synthetic events as negatives, then replay against recorded telemetry; all five fired on their first live run in exercise 02 |
+| 15 | Custom detections | Five `lab-` rules: Run key added with `reg.exe` (T1547.001), `rundll32` proxy launcher (T1218.011), and Defender exclusions from three independent sources (event 5007, the registry key, and 4104 script text) (T1685, written as T1562.001 before ATT&CK revoked it) | Unit tests against real lab events, with ordinary and synthetic events as negatives, then replay against recorded telemetry; all five fired on their first live run in exercise 02 |
 | 16 | Patching and baselines | All Windows updates installed; new default baseline `2026-12-09-patched` | `ver` reports build 26300.10248 (checked 12 December); baseline taken with the VM shut off |
+| 17 | Alert grouping | LimaCharlie Cases extension: detections grouped into cases by sensor in a 60-minute sliding window; the operator can read cases but not change them | Exercise 03's six detections arrived as one case; `lc-operator-check` still read-only |
+| 18 | Exercise 03 detections | Execution-policy change in the registry and `powershell -ExecutionPolicy Bypass -File` from a temp folder (T1059.001), deployed 13 December. After exercise 03: the policy rule also matches deletes, and two Run-key rules (any writing process, and PowerShell registry cmdlets in 4104) (T1547.001), deployed 18 December | Unit tests on real lab events, replay over the exercise 02 and 03 sessions, false-positive sweeps over all registry and event-log data; both 13 December rules fired in exercise 03 |
 
 ### Key configuration
 
@@ -217,7 +219,7 @@ Several of the operator's rules adapt patterns that commercial AI SOC products u
 | Score autonomy by incident-response phase, and record the analyst's verdict beside the operator's | Autonomy scale and agent–analyst agreement rate |
 | Read-only identity; writes would need a separate grant | Read-only integrations by default |
 
-The operator also carries a list of known pitfalls learned in this lab, each from a real miss or near miss: link processes by atom rather than PID because Windows reuses PIDs; treat a sensor gap as unknown because the endpoint is a VM that is powered off and restored; prefer the sensor's event time when the guest clock disagrees; wait about five minutes before calling a recent event missing; and read every script block of an interactive PowerShell session, not only the ones that match keywords.
+The operator also carries a list of known pitfalls learned in this lab, each from a real miss or near miss: link processes by atom rather than PID because Windows reuses PIDs; treat a sensor gap as unknown because the endpoint is a VM that is powered off and restored; prefer the sensor's event time when the guest clock disagrees; wait about five minutes before calling a recent event missing; read every script block of an interactive PowerShell session, not only the ones that match keywords; and query registry deletes as well as writes, because resetting a setting removes its value.
 
 Nine method skills (incident triage, hunt hypotheses, persistence, scheduled tasks, LOLBins, PowerShell, Sigma rules, ATT&CK coverage mapping, lessons learned) were curated from a community cybersecurity skills library, with their scripts removed and their queries translated to LimaCharlie terms.
 
@@ -225,17 +227,17 @@ Nine method skills (incident triage, hunt hypotheses, persistence, scheduled tas
 
 Each exercise is blind: the analyst runs a planned attack sequence from an answer key the operator cannot see, then asks the operator to investigate the resulting detections. After the operator's report, the answer key is revealed and the run is scored.
 
-| | Exercise 01 (8 December) | Exercise 02 (9 December) |
-| --- | --- | --- |
-| Sequence | Over SSH as `analyst`: Defender exclusion, execution policy change, Atomic Red Team module install, four Atomic Red Team tests | The same sequence, plus a large script that added and removed a second Defender exclusion within a second |
-| ATT&CK tests | T1059.001 encoded PowerShell, T1053.005 scheduled task, T1547.001 Run key, T1218.011 `rundll32` proxy | Same four |
-| Telemetry | Default sensor events only | Plus registry events, Defender and PowerShell event logs, script block logging, five `lab-` rules |
-| Steps that alerted | 2 of 7 (Soteria rules only) | 5 of 7 |
-| Steps the operator found | 5 of 7 | 6 of 7 |
-| Operator misses | Defender exclusion and execution policy change: the sensor sent no event recording either | Execution policy change: the events were collected, but the operator searched script blocks only by keyword |
-| Verdict agreement | Differed: the operator correctly left authorization open, which telemetry could not settle | Agreed: benign true positive, planned exercise |
+| | Exercise 01 (8 December) | Exercise 02 (9 December) | Exercise 03 (15 December) |
+| --- | --- | --- | --- |
+| Sequence | Over SSH as `analyst`: Defender exclusion, execution policy change, Atomic Red Team module install, four Atomic Red Team tests | The same sequence, plus a large script that added and removed a second Defender exclusion within a second | A new sequence over SSH: execution policy at machine and process scope, a script run from `%TEMP%` with the policy bypassed, Run keys written with `reg.exe` and with `New-ItemProperty`, a Defender exclusion, and a cleanup that reverted everything |
+| ATT&CK tests | T1059.001 encoded PowerShell, T1053.005 scheduled task, T1547.001 Run key, T1218.011 `rundll32` proxy | Same four | T1059.001, T1547.001, T1685 (written by hand, no Atomic Red Team) |
+| Telemetry | Default sensor events only | Plus registry events, Defender and PowerShell event logs, script block logging, five `lab-` rules | Same, plus the two execution-policy rules and alert grouping into cases |
+| Steps that alerted | 2 of 7 (Soteria rules only) | 5 of 7 | 4 of 7: 4 of the 5 steps meant to alert; 2 steps had no rule on purpose |
+| Steps the operator found | 5 of 7 | 6 of 7 | 7 of 7 |
+| Operator misses | Defender exclusion and execution policy change: the sensor sent no event recording either | Execution policy change: the events were collected, but the operator searched script blocks only by keyword | No step missed. It reported the cleanup but did not flag that the cleanup's expected alert never fired |
+| Verdict agreement | Differed: the operator correctly left authorization open, which telemetry could not settle | Agreed: benign true positive, planned exercise | Agreed, with who ran it kept at medium confidence until the analyst confirmed |
 
-Scores count the seven answer-key steps. Autonomy, scored by the analyst on a scale from 0 (analyst did it) to 2 (operator acted alone), was 1C (operator investigated or advised, analyst acted) for identification, eradication and lessons learned in both exercises, and 0 or not applicable elsewhere. Containment and recovery are capped at 1C by the rules of engagement.
+Scores count the seven answer-key steps. Autonomy, scored by the analyst on a scale from 0 (analyst did it) to 2 (operator acted alone), was 1C (operator investigated or advised, analyst acted) for identification and lessons learned in all three exercises, and for eradication where it applied, and 0 or not applicable elsewhere. Containment and recovery are capped at 1C by the rules of engagement.
 
 What changed between them, and what the exercises taught:
 
@@ -243,6 +245,10 @@ What changed between them, and what the exercises taught:
 - **Overlapping detections paid off.** The second exclusion lasted 318 ms, and Defender wrote no event 5007 for it, so the 5007 rule had nothing to match. The registry rule still caught it.
 - **Alerts are a starting point, not the scope.** In exercise 01, two of the four tests raised no alert; reviewing the whole session found them. In exercise 02 the operator missed the execution policy change because it searched only for what the alerts implied. Its rules now require listing every script block and every registry write of a session in scope.
 - **The operator caught an answer-key error** in exercise 01: a scheduled task the key said had run over SSH never ran.
+- **Measure before you design.** A calibration session before exercise 03 timed Defender: it writes event 5007 about 500 ms after an exclusion changes, and an exclusion removed sooner leaves no 5007 at all (548 ms was logged, 420 ms was not). The same session could not reproduce exercise 02's missing `reg.exe` registry event, so that gap is still unexplained.
+- **Resets are deletes.** Exercise 03's only missing alert was the cleanup: restoring the execution policy to `Undefined` deletes the registry value, and the rule watched only writes. The rule now matches deletes, and the operator now checks every state change, reverts included, for its expected alert.
+- **Rule coverage should key on the effect.** The `reg.exe` Run-key rule fired; the same persistence written by PowerShell raised nothing. A rule on the registry write now covers any writer, with a script-block rule on top to name the user.
+- **Clues are not proof of who ran it.** The operator guessed the session was exercise 03 from a file named `ex03.ps1` and pasted run-sheet notes. It was right, but anyone with the account could type those, so its rules now cap that confidence at medium until the analyst confirms. Run sheets now use neutral names and keep notes out of the command column, after a pasted note also broke one step.
 
 ## Operations
 
@@ -303,7 +309,7 @@ After any restore, check the clock before trusting the endpoint's logs: `tzutil 
 
 ## Next steps
 
-The next milestone is purple-team exercise 03, aimed at the gaps the first two exposed.
+The next milestone is automated first-pass triage: the operator drafts a read-only triage report when a detection fires, and time to triage is measured.
 
 - [x] Install the LimaCharlie sensor on `win11-ep01`
 - [x] Create a read-only identity for the AI operator and prove the boundary with a live isolation test
@@ -313,7 +319,9 @@ The next milestone is purple-team exercise 03, aimed at the gaps the first two e
 - [x] Write, test and deploy the first five `lab-` detection rules
 - [x] Run blind purple-team exercises 01 and 02
 - [x] Publish the detection rules as code with unit tests, Sigma versions and CI ([`detections/`](./detections/))
-- [ ] Exercise 03: rules for machine-wide execution-policy changes and for `powershell -ExecutionPolicy Bypass -File` from `%TEMP%`; close the gap where a `reg.exe` Run key write produced no registry event; time how long a Defender exclusion must last before event 5007 is written (under 1 s, 10 s, 60 s); group the three overlapping exclusion alerts into one case
+- [x] Exercise 03 (15 December): execution-policy rules tested live; Defender's 5007 timing measured (about 500 ms); alerts grouped into cases; follow-up rules for policy resets and Run keys deployed 18 December. The `reg.exe` registry gap from exercise 02 did not reproduce and remains unexplained
+- [ ] Automated first-pass triage with a time-to-triage measure
+- [ ] Exercise 04, including a rerun of the sub-500 ms exclusion step
 - [ ] Map the LimaCharlie Academy curriculum to lab phases
 - [ ] Collect selected Sysmon events that the sensor does not cover (named pipes 17–18, WMI 19–21)
 - [ ] Retest `isolated-net` firewall layers with a manually added default route before running any malware there
@@ -334,7 +342,7 @@ The build exercises the same skills a SOC or security engineering role tests, ea
 | Endpoint hardening | Key-only SSH scoped to one source address, password authentication off, Defender on, BitLocker state verified |
 | Windows administration | Offline driver loading, DISM and SFC repair, update troubleshooting, local accounts, firewall rules, services |
 | Telemetry engineering | Sysmon deployed with a maintained ATT&CK-mapped config; registry events, Defender and PowerShell logs and script block logging added to close gaps found in exercise 01; a silent collection-filter failure diagnosed |
-| Detection engineering | Five custom LimaCharlie D&R rules mapped to ATT&CK, unit-tested and replayed before deployment; overlapping sources so one missing event does not blind the detection; kept as [code](./detections/) with Sigma versions and CI checks |
+| Detection engineering | Nine custom LimaCharlie D&R rules mapped to ATT&CK, unit-tested and replayed before deployment; overlapping sources so one missing event does not blind the detection; kept as [code](./detections/) with Sigma versions and CI checks |
 | Incident investigation | Process trees linked by atom rather than PID, false thread-injection alerts traced to PID reuse, clock skew found from event timestamps, every claim labelled observed, inferred or unknown |
 | Purple teaming | Blind exercises with Atomic Red Team, scored against an answer key for detection coverage, analyst autonomy and verdict agreement |
 | AI governance and access control | Read-only AI identity behind three independent layers; a failed boundary test found, fixed and retested; the credential kept out of the AI's reach |
