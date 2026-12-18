@@ -19,10 +19,13 @@ false_positives:
 known_gaps:
   - The key path must appear within 200 characters after the cmdlet name. A path held in a variable set earlier, or built from strings, is not matched. The registry rule still fires.
   - Aliases and other methods (sp, [Microsoft.Win32.Registry], reg.exe from PowerShell, WMI StdRegProv) are not matched.
+  - A cmdlet and its key path that PowerShell logs in different parts of a multi-part script block are not matched.
+  - ...\Policies\Explorer\Run does not contain CurrentVersion\Run, so it is not matched here; lab-win-run-key-write-any-process covers it.
   - Very large script blocks can be skipped by LimaCharlie replay, so replay results need an LCQL count of the same window beside them.
 history:
   - "2026-12-15: exercise 03. The New-ItemProperty Run value (step 5) raised no alert; the operator drafted this rule (draft B)."
-  - "2026-12-15: added the Channel check used by the other 4104 rule. Unit tests here; LimaCharlie unit test, replay and false-positive sweep pending before deployment."
+  - "2026-12-15: added the Channel check used by the other 4104 rule."
+  - "2026-12-18: operator test in LimaCharlie. Valid syntax; unit tests as expected (the exercise 03 New-ItemProperty block matches, the cleanup block does not); replay over the exercise 03 session 1 of 1 expected match; false-positive sweep 2026-12-09 to 12-18 found only the calibration and exercise 03 blocks."
 sigma: ../sigma/lab-win-run-key-via-powershell.yml
 rule:
   detect:

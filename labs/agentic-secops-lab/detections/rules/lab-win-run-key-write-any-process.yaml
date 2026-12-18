@@ -18,6 +18,7 @@ why_this_source: >
   PROCESS_ID, so pivot to the writer through routing/parent.
 false_positives:
   - Software installers and updaters (OneDrive, Teams, Zoom) registering autostart
+  - "OneDrive's updater (OneDriveSetup.exe) writes RunOnce values such as `Delete Cached Update Binary` and `Uninstall <version>` during an update: 4 alerts in one update on 2026-12-13. Left in rather than excluded by value name, which an attacker could reuse."
 known_gaps:
   - "Any value named MicrosoftEdgeAutoLaunch_<hex> is excluded, including one an attacker names that way."
   - RunOnceEx entries that live in numbered subkeys (RunOnceEx\0001\Depend) are not matched; only values directly under the key are.
@@ -25,7 +26,8 @@ known_gaps:
   - "Other autostart locations (Winlogon Shell/Userinit, services, startup folder, scheduled tasks) need their own rules."
 history:
   - "2026-12-15: exercise 03. The New-ItemProperty Run value (step 5, telemetry-only by design) raised no alert; the operator drafted this rule (draft A)."
-  - "2026-12-15: added is windows and the Policies\\Explorer\\Run key, to match lab-win-run-key-added-with-reg's scope. Unit tests here; LimaCharlie unit test, replay and false-positive sweep pending before deployment."
+  - "2026-12-15: added is windows and the Policies\\Explorer\\Run key, to match lab-win-run-key-added-with-reg's scope."
+  - "2026-12-18: operator test in LimaCharlie. Valid syntax; unit tests on four exercise 03 events as expected (Updater and OneDriveSync match, Edge autolaunch and the OneDriveSync delete do not); replay over the exercise 03 session 2 of 2 expected matches; false-positive sweep 2026-12-09 to 12-18 found 4 OneDrive updater alerts on one day and no others."
 sigma: ../sigma/lab-win-run-key-write-any-process.yml
 rule:
   detect:
