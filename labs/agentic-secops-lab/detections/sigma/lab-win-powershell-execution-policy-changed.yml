@@ -1,0 +1,28 @@
+title: PowerShell Execution Policy Written or Removed in the Registry
+id: 93a07f33-66ca-4ea9-9e92-7ad337bd83ad
+status: experimental
+description: |
+    Detects a write or delete of the PowerShell ExecutionPolicy value at machine, user or Group Policy scope.
+    A delete means the scope was set to Undefined. Process-scope changes leave no registry trace.
+    Portable version of the LimaCharlie rule lab-win-powershell-execution-policy-changed (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1059/001/
+author: clayhickman
+date: 2026-12-13
+modified: 2026-12-15
+tags:
+    - attack.execution
+    - attack.t1059.001
+logsource:
+    category: registry_event
+    product: windows
+detection:
+    selection:
+        TargetObject|endswith:
+            - '\ShellIds\Microsoft.PowerShell\ExecutionPolicy'
+            - '\Policies\Microsoft\Windows\PowerShell\ExecutionPolicy'
+    condition: selection
+falsepositives:
+    - Admin or Group Policy changes to the execution policy
+    - Resetting the policy to Restricted or Undefined after testing
+level: medium

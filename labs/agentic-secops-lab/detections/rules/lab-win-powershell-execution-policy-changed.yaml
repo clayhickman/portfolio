@@ -1,0 +1,125 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-powershell-execution-policy-changed
+title: PowerShell execution policy written or removed in the registry
+status: deployed
+deployed: 2026-12-13
+attack:
+  - T1059.001
+data_sources:
+  - REGISTRY_WRITE
+  - REGISTRY_DELETE
+description: >
+  The PowerShell execution policy value is written or deleted at machine scope (HKLM), user scope
+  (HKCU) or the Group Policy key (...\Policies\Microsoft\Windows\PowerShell). Attackers set it to
+  Bypass or Unrestricted so later scripts run without a prompt. A delete means the scope was set to
+  Undefined, which usually restores the default but can also remove a stricter setting so a weaker
+  one from another scope takes effect.
+why_this_source: >
+  The registry effect is the same whichever tool made the change (Set-ExecutionPolicy, reg.exe,
+  Set-ItemProperty, Group Policy), and the writer is the actor's own process, so the alert pivots
+  straight to the session. The sensor cuts the value short (exercise 02 recorded "RemoteSi"), so the
+  rule cannot tell a weaker policy from a stronger one. It alerts on every change and the analyst
+  reads the value.
+false_positives:
+  - Admin or Group Policy changes to the execution policy
+  - Resetting the policy to Restricted or Undefined after testing
+known_gaps:
+  - "Process scope (`Set-ExecutionPolicy -Scope Process`, `powershell.exe -ExecutionPolicy Bypass`) writes no registry value. lab-win-powershell-bypass-file-from-temp covers one dangerous form of the command-line switch."
+  - PowerShell 7 (pwsh) keeps its policy in powershell.config.json, not the registry. pwsh is not installed on the lab endpoint.
+history:
+  - "2026-12-09: exercise 01 and 02. Set-ExecutionPolicy RemoteSigned raised no alert both times; the operator drafted a rule in its exercise 02 report."
+  - "2026-12-13: rule written from the operator's draft (renamed from \"weakened\" to \"changed\", Group Policy path added), unit-tested on the exercise 02 write, replayed over the exercise 02 window (1 match), checked against 4 days of telemetry for false positives, deployed. Matched REGISTRY_WRITE only."
+  - "2026-12-15: exercise 03. Fired on Set-ExecutionPolicy Bypass (step 1). Missed the restore in step 7: setting the policy back to Undefined deletes the value, and the rule only saw writes."
+  - "2026-12-15: rule changed to match REGISTRY_DELETE as well (draft C in the exercise 03 report)."
+  - "2026-12-18: operator test of the change. Unit tests on the exercise 03 write and delete both match; replay over the exercise 03 session 2 of 2 expected matches; false-positive sweep 2026-12-09 to 12-18 found only lab tests and exercises (one more Undefined delete, from the 2026-12-09 telemetry check)."
+  - "2026-12-18: the change (REGISTRY_DELETE) deployed."
+sigma: ../sigma/lab-win-powershell-execution-policy-changed.yml
+rule:
+  detect:
+    events:
+      - REGISTRY_WRITE
+      - REGISTRY_DELETE
+    op: and
+    rules:
+      - op: is windows
+      - op: or
+        rules:
+          - op: ends with
+            path: event/REGISTRY_KEY
+            value: \ShellIds\Microsoft.PowerShell\ExecutionPolicy
+            case sensitive: false
+          - op: ends with
+            path: event/REGISTRY_KEY
+            value: \Policies\Microsoft\Windows\PowerShell\ExecutionPolicy
+            case sensitive: false
+  respond:
+    - action: report
+      name: win-powershell-execution-policy-changed
+      priority: 2
+      metadata:
+        mitre: T1059.001
+        description: PowerShell execution policy written or removed through the registry (machine, user or policy scope). REGISTRY_DELETE means the scope was set to Undefined. The writer is normally the actor's own PowerShell process.
+        falsepositives:
+          - Admin or GPO changes to the execution policy
+          - Resetting the policy to Restricted or Undefined after testing
+tests:
+  - name: Set-ExecutionPolicy RemoteSigned -Scope LocalMachine (exercise 02)
+    source: lab event, trimmed to the fields the rule reads
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        PROCESS_ID: 2608
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell\ExecutionPolicy
+  - name: Set-ExecutionPolicy Bypass -Scope LocalMachine (exercise 03, step 1)
+    source: lab event, trimmed
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        PROCESS_ID: 6388
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell\ExecutionPolicy
+  - name: Policy restored to Undefined, which deletes the value (exercise 03, step 7; missed before 2026-12-15)
+    source: lab event, trimmed
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_DELETE, plat: windows}
+      event:
+        PROCESS_ID: 6388
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell\ExecutionPolicy
+  - name: Current-user scope, mixed case
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\USER\S-1-5-21-1-2-3-1001\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell\executionpolicy
+  - name: Group Policy execution policy
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ExecutionPolicy
+  - name: Sibling value under the same ShellIds key
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell\Path
+  - name: Group Policy EnableScripts value (not the policy itself)
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_WRITE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Policies\Microsoft\Windows\PowerShell\EnableScripts
+  - name: Key created, no value written (REGISTRY_CREATE is not matched)
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: REGISTRY_CREATE, plat: windows}
+      event:
+        REGISTRY_KEY: \REGISTRY\MACHINE\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ExecutionPolicy

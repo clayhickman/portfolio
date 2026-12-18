@@ -16,6 +16,12 @@
   },
   "techniques": [
     {
+      "techniqueID": "T1059.001",
+      "score": 2,
+      "enabled": true,
+      "comment": "lab-win-powershell-bypass-file-from-temp; lab-win-powershell-execution-policy-changed"
+    },
+    {
       "techniqueID": "T1218.011",
       "score": 1,
       "enabled": true,
@@ -23,9 +29,9 @@
     },
     {
       "techniqueID": "T1547.001",
-      "score": 1,
+      "score": 3,
       "enabled": true,
-      "comment": "lab-win-run-key-added-with-reg"
+      "comment": "lab-win-run-key-added-with-reg; lab-win-run-key-via-powershell; lab-win-run-key-write-any-process"
     },
     {
       "techniqueID": "T1685",

@@ -22,6 +22,8 @@ history:
   - "2026-12-09: Defender Operational log collected; rule written, unit-tested on real add and remove events, deployed."
   - "2026-12-09: exercise 02. Fired for the first exclusion; did not fire for the 318 ms exclusion (no 5007 written)."
   - "2026-12-13: ATT&CK mapping changed from T1562.001 to T1685. tools/validate.py flagged T1562.001 as revoked when the rules were first published."
+  - "2026-12-15: exercise 03. Fired for the C:\\Users\\Public\\cache exclusion, which lasted about 45 s."
+  - "2026-12-18: the deployed rule's report metadata changed from mitre T1562.001 to T1685, so LimaCharlie detections match this file."
 attack_previous:
   - T1562.001   # revoked in ATT&CK v20.1 (and earlier); replaced by T1685 under the Defense Impairment tactic
 sigma: ../sigma/lab-win-defender-exclusion-added.yml

@@ -1,0 +1,32 @@
+title: Registry Run Key Value Written by Any Process
+id: 5b606b13-852b-46dc-87e6-12fadbb8e65c
+status: experimental
+description: |
+    Detects a value written under a Run, RunOnce, RunOnceEx or Policies\Explorer\Run key by any process.
+    Edge's own MicrosoftEdgeAutoLaunch_ value is filtered out.
+    Portable version of the LimaCharlie rule lab-win-run-key-write-any-process (Agentic SecOps Lab).
+    The LimaCharlie rule also requires the value to sit directly under the key; this version does not.
+references:
+    - https://attack.mitre.org/techniques/T1547/001/
+author: clayhickman
+date: 2026-12-15
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1547.001
+logsource:
+    category: registry_set
+    product: windows
+detection:
+    selection:
+        TargetObject|contains:
+            - '\Microsoft\Windows\CurrentVersion\Run\'
+            - '\Microsoft\Windows\CurrentVersion\RunOnce\'
+            - '\Microsoft\Windows\CurrentVersion\RunOnceEx\'
+            - '\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run\'
+    filter_edge:
+        TargetObject|contains: '\Run\MicrosoftEdgeAutoLaunch_'
+    condition: selection and not filter_edge
+falsepositives:
+    - Software installers and updaters (OneDrive, Teams, Zoom) registering autostart
+level: medium

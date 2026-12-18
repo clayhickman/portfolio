@@ -1,0 +1,30 @@
+title: Run Key Value Set With PowerShell Registry Cmdlets
+id: c66f5182-a599-4abb-838f-ed6b626ac8e1
+status: experimental
+description: |
+    Detects a PowerShell script block that calls New-ItemProperty or Set-ItemProperty and names a CurrentVersion\Run key.
+    The LimaCharlie rule also requires the key to follow the cmdlet within 200 characters; this version does not.
+    Portable version of the LimaCharlie rule lab-win-run-key-via-powershell (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1547/001/
+author: clayhickman
+date: 2026-12-15
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1547.001
+logsource:
+    category: ps_script
+    product: windows
+    definition: 'Requirements: Script Block Logging must be enabled'
+detection:
+    selection_cmdlet:
+        ScriptBlockText|contains:
+            - 'New-ItemProperty'
+            - 'Set-ItemProperty'
+    selection_key:
+        ScriptBlockText|contains: 'CurrentVersion\Run'
+    condition: all of selection_*
+falsepositives:
+    - Administrators or deployment scripts registering a startup program from PowerShell
+level: medium
