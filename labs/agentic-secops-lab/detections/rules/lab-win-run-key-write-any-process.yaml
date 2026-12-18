@@ -1,8 +1,9 @@
 # LimaCharlie D&R rule with its metadata and unit tests.
-# The `rule` block is the rule as it will be deployed; everything else is documentation and tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
 name: lab-win-run-key-write-any-process
 title: Registry Run key value written by any process
-status: testing
+status: deployed
+deployed: 2026-12-18
 attack:
   - T1547.001
 data_sources:
@@ -28,6 +29,7 @@ history:
   - "2026-12-15: exercise 03. The New-ItemProperty Run value (step 5, telemetry-only by design) raised no alert; the operator drafted this rule (draft A)."
   - "2026-12-15: added is windows and the Policies\\Explorer\\Run key, to match lab-win-run-key-added-with-reg's scope."
   - "2026-12-18: operator test in LimaCharlie. Valid syntax; unit tests on four exercise 03 events as expected (Updater and OneDriveSync match, Edge autolaunch and the OneDriveSync delete do not); replay over the exercise 03 session 2 of 2 expected matches; false-positive sweep 2026-12-09 to 12-18 found 4 OneDrive updater alerts on one day and no others."
+  - "2026-12-18: deployed."
 sigma: ../sigma/lab-win-run-key-write-any-process.yml
 rule:
   detect:

@@ -1,8 +1,9 @@
 # LimaCharlie D&R rule with its metadata and unit tests.
-# The `rule` block is the rule as it will be deployed; everything else is documentation and tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
 name: lab-win-run-key-via-powershell
 title: Run key value set with PowerShell registry cmdlets (script block 4104)
-status: testing
+status: deployed
+deployed: 2026-12-18
 attack:
   - T1547.001
 data_sources:
@@ -26,6 +27,7 @@ history:
   - "2026-12-15: exercise 03. The New-ItemProperty Run value (step 5) raised no alert; the operator drafted this rule (draft B)."
   - "2026-12-15: added the Channel check used by the other 4104 rule."
   - "2026-12-18: operator test in LimaCharlie. Valid syntax; unit tests as expected (the exercise 03 New-ItemProperty block matches, the cleanup block does not); replay over the exercise 03 session 1 of 1 expected match; false-positive sweep 2026-12-09 to 12-18 found only the calibration and exercise 03 blocks."
+  - "2026-12-18: deployed."
 sigma: ../sigma/lab-win-run-key-via-powershell.yml
 rule:
   detect:

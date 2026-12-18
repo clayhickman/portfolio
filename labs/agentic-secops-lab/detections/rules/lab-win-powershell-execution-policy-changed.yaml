@@ -33,6 +33,7 @@ history:
   - "2026-12-15: exercise 03. Fired on Set-ExecutionPolicy Bypass (step 1). Missed the restore in step 7: setting the policy back to Undefined deletes the value, and the rule only saw writes."
   - "2026-12-15: rule changed to match REGISTRY_DELETE as well (draft C in the exercise 03 report)."
   - "2026-12-18: operator test of the change. Unit tests on the exercise 03 write and delete both match; replay over the exercise 03 session 2 of 2 expected matches; false-positive sweep 2026-12-09 to 12-18 found only lab tests and exercises (one more Undefined delete, from the 2026-12-09 telemetry check)."
+  - "2026-12-18: the change (REGISTRY_DELETE) deployed."
 sigma: ../sigma/lab-win-powershell-execution-policy-changed.yml
 rule:
   detect:
