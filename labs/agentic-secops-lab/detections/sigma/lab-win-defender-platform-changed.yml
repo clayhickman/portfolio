@@ -1,0 +1,29 @@
+title: Microsoft Defender Engine Started From a Platform Folder
+id: eb6b79d9-6505-49e5-919a-0cd74286e5d8
+status: experimental
+description: |
+    Detects MsMpEng.exe starting from a Defender Platform folder, which after boot usually means a Defender
+    restart for a platform update. A collection health check: after such a restart, confirm that Defender
+    Operational events (for example 5007) still reach the SIEM. In the Agentic SecOps Lab the EDR sensor
+    stopped delivering that log at this moment until a reboot.
+    Unlike the LimaCharlie rule, a process_creation rule cannot tell a restart from the first start at boot,
+    so expect one hit per boot as well.
+    Portable version of the LimaCharlie rule lab-win-defender-platform-changed (Agentic SecOps Lab).
+references:
+    - https://attack.mitre.org/techniques/T1685/
+author: clayhickman
+date: 2026-12-19
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|contains: '\Windows Defender\Platform\'
+        Image|endswith: '\MsMpEng.exe'
+    condition: selection
+falsepositives:
+    - Every boot and every Defender service restart
+level: informational

@@ -1,0 +1,85 @@
+# LimaCharlie D&R rule with its metadata and unit tests.
+# The `rule` block is the rule as deployed; everything else is documentation and tests.
+name: lab-win-defender-platform-changed
+title: Microsoft Defender engine started from a platform folder (collection health check)
+status: deployed
+deployed: 2026-12-19
+attack:
+  - T1685
+data_sources:
+  - NEW_PROCESS
+description: >
+  MsMpEng.exe starts as a new process from C:\ProgramData\Microsoft\Windows Defender\Platform\<version>.
+  At boot the engine is normally already running when the sensor starts (EXISTING_PROCESS), so a
+  NEW_PROCESS usually means Defender restarted, most often for a platform update. This is a health
+  check, not an attack alert: in exercise 04 the sensor stopped delivering the Defender Operational
+  event log at exactly this moment, which blinded the event 5007 rule until a reboot.
+why_this_source: >
+  The stall itself leaves no event to match: the Defender log simply goes quiet. The engine restart
+  is the observable cause, so the rule marks it and the analyst checks that 5007 events still arrive.
+  Mapped to T1685 because it protects that technique's detection, not because the restart is hostile.
+false_positives:
+  - Defender restarts at boot when the sensor starts before the engine
+  - Any Defender service restart (expected after platform updates)
+known_gaps:
+  - "It cannot tell whether collection actually stalled. A true \"channel silent\" alert needs a stateful check outside a single D&R rule (for example the triage runner comparing the last Defender event time)."
+  - The engine run from C:\Program Files\Windows Defender (the inbox copy, before the first platform update) is not matched.
+history:
+  - "2026-12-19: exercise 04. A Defender platform update (4.18.26100.4 to 4.18.26110.10) at 01:22 UTC was followed by no Defender Operational events in LimaCharlie for 3.5 hours; the endpoint's own log was complete, and the held records arrived after a reboot. The operator drafted this rule."
+  - "2026-12-19: deployed without a live test (Tamper Protection blocks restarting Defender by hand); the next platform update or boot will show it."
+sigma: ../sigma/lab-win-defender-platform-changed.yml
+rule:
+  detect:
+    event: NEW_PROCESS
+    op: and
+    rules:
+      - op: is windows
+      - op: matches
+        path: event/FILE_PATH
+        re: '(?i)\\Windows Defender\\Platform\\[0-9.\-]+\\MsMpEng\.exe$'
+  respond:
+    - action: report
+      name: win-defender-platform-changed
+      priority: 1
+      metadata:
+        mitre: T1685
+        description: Defender engine (re)started from a Platform folder. Check that Microsoft-Windows-Windows Defender/Operational events (for example 5007) still reach LimaCharlie; in exercise 04 collection stopped at this point until a reboot
+        falsepositives:
+          - Defender restarts at boot when the sensor starts first
+tests:
+  - name: MsMpEng from the new platform folder (exercise 04, 01:22:32 UTC)
+    source: lab event, trimmed to the fields the rule reads
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.26110.10-0\MsMpEng.exe
+  - name: Mixed case path
+    source: synthetic
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: c:\programdata\microsoft\windows defender\platform\4.18.26100.4-0\msmpeng.exe
+  - name: Inbox engine under Program Files (documented gap)
+    source: synthetic
+    expect: no_match
+    known_gap: true
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Program Files\Windows Defender\MsMpEng.exe
+  - name: Engine already running at boot (EXISTING_PROCESS is not matched)
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: EXISTING_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.26110.10-0\MsMpEng.exe
+  - name: Other Defender process from the platform folder
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.26110.10-0\MpCmdRun.exe

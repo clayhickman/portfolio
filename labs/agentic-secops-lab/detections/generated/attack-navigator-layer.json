@@ -12,7 +12,7 @@
       "#08519c"
     ],
     "minValue": 0,
-    "maxValue": 3
+    "maxValue": 4
   },
   "techniques": [
     {
@@ -35,9 +35,9 @@
     },
     {
       "techniqueID": "T1685",
-      "score": 3,
+      "score": 4,
       "enabled": true,
-      "comment": "lab-win-defender-exclusion-added; lab-win-defender-exclusion-registry-write; lab-win-defender-exclusion-via-powershell"
+      "comment": "lab-win-defender-exclusion-added; lab-win-defender-exclusion-registry-write; lab-win-defender-exclusion-via-powershell; lab-win-defender-platform-changed"
     }
   ]
 }

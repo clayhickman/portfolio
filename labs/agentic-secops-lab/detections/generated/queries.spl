@@ -9,8 +9,11 @@ TargetObject="*\\Windows Defender\\Exclusions*"
 // lab-win-defender-exclusion-via-powershell
 (ScriptBlockText IN ("*Add-MpPreference*", "*Set-MpPreference*")) ScriptBlockText="*Exclusion*" NOT (ScriptBlockText IN ("*MSFT_MpPreference*", "*Cmdletization*"))
 
+// lab-win-defender-platform-changed
+Image="*\\Windows Defender\\Platform\\*" Image="*\\MsMpEng.exe"
+
 // lab-win-powershell-bypass-file-from-temp
-(Image IN ("*\\powershell.exe", "*\\pwsh.exe")) (CommandLine="* -ep *" OR CommandLine="* /ep *" OR CommandLine="* –ep *" OR CommandLine="* —ep *" OR CommandLine="* ―ep *" OR CommandLine="* -ep:*" OR CommandLine="* /ep:*" OR CommandLine="* –ep:*" OR CommandLine="* —ep:*" OR CommandLine="* ―ep:*" OR CommandLine="* -ex*" OR CommandLine="* /ex*" OR CommandLine="* –ex*" OR CommandLine="* —ex*" OR CommandLine="* ―ex*") (CommandLine IN ("*bypass*", "*unrestricted*")) (CommandLine="* -f*" OR CommandLine="* /f*" OR CommandLine="* –f*" OR CommandLine="* —f*" OR CommandLine="* ―f*") (CommandLine IN ("*\\AppData\\Local\\Temp\\*", "*:\\Windows\\Temp\\*"))
+(Image IN ("*\\powershell.exe", "*\\pwsh.exe")) (CommandLine="* -ep *" OR CommandLine="* /ep *" OR CommandLine="* –ep *" OR CommandLine="* —ep *" OR CommandLine="* ―ep *" OR CommandLine="* -ep:*" OR CommandLine="* /ep:*" OR CommandLine="* –ep:*" OR CommandLine="* —ep:*" OR CommandLine="* ―ep:*" OR CommandLine="* -ex*" OR CommandLine="* /ex*" OR CommandLine="* –ex*" OR CommandLine="* —ex*" OR CommandLine="* ―ex*") (CommandLine IN ("*bypass*", "*unrestricted*")) CommandLine="*.ps1*" (CommandLine IN ("*\\AppData\\Local\\Temp\\*", "*:\\Windows\\Temp\\*"))
 
 // lab-win-powershell-execution-policy-changed
 TargetObject IN ("*\\ShellIds\\Microsoft.PowerShell\\ExecutionPolicy", "*\\Policies\\Microsoft\\Windows\\PowerShell\\ExecutionPolicy")
