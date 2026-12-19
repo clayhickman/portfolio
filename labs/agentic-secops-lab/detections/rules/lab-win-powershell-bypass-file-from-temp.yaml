@@ -11,8 +11,8 @@ attack:
 data_sources:
   - NEW_PROCESS
 description: >
-  powershell.exe or pwsh.exe starts with -ExecutionPolicy Bypass or Unrestricted and -File pointing
-  into a user or Windows temp folder. Dropping a script in %TEMP% and running it past the policy
+  powershell.exe or pwsh.exe starts with -ExecutionPolicy Bypass or Unrestricted and a .ps1 script
+  in a user or Windows temp folder on its command line, whether started with -File or -Command. Dropping a script in %TEMP% and running it past the policy
   check is a common second stage after a download or a macro.
 why_this_source: >
   The command line is the only place a process-scope bypass shows: it writes nothing to the registry,
@@ -20,13 +20,16 @@ why_this_source: >
 false_positives:
   - Installers, Intune or other management agents that stage scripts in %TEMP% or C:\Windows\Temp
 known_gaps:
-  - "A script started through -Command (`-Command \"& C:\\...\\Temp\\x.ps1\"`) is not matched, nor one run by relative path after changing into %TEMP%."
+  - "A script path held in an unexpanded variable (`-c \". $env:TEMP\\x.ps1\"`, `%TEMP%`) is not matched, nor one run by relative path after changing into %TEMP%. In exercise 04 the parent shell expanded the variable first, so the child's command line carried the full path."
+  - "Any temp-folder .ps1 on a bypass command line matches, including one that is only read (for example `Get-Content`). Accepted: still worth a look."
   - A renamed copy of powershell.exe is not matched (the rule checks FILE_PATH).
   - "If -ExecutionPolicy Bypass comes after -File, PowerShell passes it to the script as an argument, but the rule still matches. Harmless in practice."
 history:
   - "2026-12-09: exercise 02. powershell.exe -ExecutionPolicy Bypass -File ...\\Temp\\big.ps1 raised no alert of its own; the operator drafted a rule."
   - "2026-12-13: rule written from the operator's draft: any switch prefix (- / and the three Unicode dashes), any parameter abbreviation PowerShell accepts, -ExecutionPolicy:Bypass, quoted values, Unrestricted, 8.3 user names. Regexes checked in RE2 and Python. Unit-tested, replayed over the exercise 02 window (1 match), checked for false positives, deployed."
   - "2026-12-15: exercise 03. Fired on its first real run (powershell.exe -ep bypass -f ...\\Temp\\ex03.ps1)."
+  - "2026-12-19: exercise 04. powershell.exe -ep bypass -c \"& '...\\Temp\\svc-check.ps1'\" raised no alert, as designed (the documented -Command gap). The operator drafted v2."
+  - "2026-12-19: v2 deployed: the last condition matches a temp-folder .ps1 anywhere on the command line instead of only after -File. Checked in Python re against 11 command lines; live check fired on the -c form the same day."
 sigma: ../sigma/lab-win-powershell-bypass-file-from-temp.yml
 rule:
   detect:
@@ -42,14 +45,14 @@ rule:
         re: '(?i)(^|\s)[-/–—―](ep|ex[a-z]*)(\s+|:)["'']?(bypass|unrestricted)\b'
       - op: matches
         path: event/COMMAND_LINE
-        re: '(?i)(^|\s)[-/–—―]f[a-z]*\s+["'']?([a-z]:\\users\\[^\\"]+\\appdata\\local\\temp|[a-z]:\\windows\\temp)\\'
+        re: '(?i)([a-z]:\\users\\[^\\"'']+\\appdata\\local\\temp|[a-z]:\\windows\\temp)\\[^"''\r\n]*\.ps1\b'
   respond:
     - action: report
       name: win-powershell-bypass-file-from-temp
       priority: 3
       metadata:
         mitre: T1059.001
-        description: PowerShell runs a script from a temp folder with the execution policy bypassed or set to Unrestricted
+        description: PowerShell runs a script from a temp folder with the execution policy bypassed or set to Unrestricted (-File or -Command)
         falsepositives:
           - Installers, Intune or other management agents that stage scripts in %TEMP% or C:\Windows\Temp
 tests:
@@ -125,10 +128,42 @@ tests:
       event:
         FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
         COMMAND_LINE: powershell.exe -e JgAgACgAZwBjAG0A
-  - name: Script started through -Command (documented gap)
+  - name: Exercise 04 step 2b, script started through -Command
+    source: lab event, trimmed
+    expect: match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -ep bypass -c \"& 'C:\\Users\\analyst\\AppData\\Local\\Temp\\svc-check.ps1'\""
+  - name: Windows Compatibility Appraiser (Restricted, no temp script)
+    source: lab event, trimmed
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: "powershell.exe -ExecutionPolicy Restricted -Command Write-Host 'Final result: 1';"
+  - name: .ps1xml is not a script
+    source: synthetic
+    expect: no_match
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell -ExecutionPolicy Bypass -Command "Get-Content C:\Windows\Temp\a.ps1xml"
+  - name: Unexpanded temp variable (documented gap)
     source: synthetic
     expect: no_match
     known_gap: true
+    event:
+      routing: {event_type: NEW_PROCESS, plat: windows}
+      event:
+        FILE_PATH: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        COMMAND_LINE: powershell -ep bypass -c ". $env:TEMP\a.ps1"
+  - name: Script started through -Command (matched since v2)
+    source: synthetic
+    expect: match
     event:
       routing: {event_type: NEW_PROCESS, plat: windows}
       event:

@@ -12,9 +12,10 @@ The custom LimaCharlie detection and response (D&R) rules deployed in the [Agent
 | [`lab-win-defender-exclusion-registry-write`](./rules/lab-win-defender-exclusion-registry-write.yaml) | T1685 | Registry write | The same gap, from a second, independent source |
 | [`lab-win-defender-exclusion-via-powershell`](./rules/lab-win-defender-exclusion-via-powershell.yaml) | T1685 | PowerShell 4104 | The only source that names the user: Defender logs itself as the writer of the other two |
 | [`lab-win-powershell-execution-policy-changed`](./rules/lab-win-powershell-execution-policy-changed.yaml) | T1059.001 | Registry write and delete | Exercises 01 and 02 changed the execution policy with no alert. Exercise 03 caught the change but missed the restore, which deletes the value; the rule now matches deletes too |
-| [`lab-win-powershell-bypass-file-from-temp`](./rules/lab-win-powershell-bypass-file-from-temp.yaml) | T1059.001 | Process creation | Exercise 02 ran a script from `%TEMP%` with `-ExecutionPolicy Bypass` and nothing alerted on the launch |
+| [`lab-win-powershell-bypass-file-from-temp`](./rules/lab-win-powershell-bypass-file-from-temp.yaml) | T1059.001 | Process creation | Exercise 02 ran a script from `%TEMP%` with `-ExecutionPolicy Bypass` and nothing alerted on the launch. Exercise 04 used the documented `-Command` gap; v2 matches the script anywhere on the command line |
 | [`lab-win-run-key-write-any-process`](./rules/lab-win-run-key-write-any-process.yaml) | T1547.001 | Registry write | Exercise 03 wrote a Run value with PowerShell `New-ItemProperty`; the `reg.exe` rule could not see it |
 | [`lab-win-run-key-via-powershell`](./rules/lab-win-run-key-via-powershell.yaml) | T1547.001 | PowerShell 4104 | Names the user and session for the same write, which the registry event cannot |
+| [`lab-win-defender-platform-changed`](./rules/lab-win-defender-platform-changed.yaml) | T1685 | Process creation | A health check, not an attack alert. In exercise 04 the sensor stopped delivering Defender's event log when Defender updated itself, which blinded the event 5007 rule for 3.5 hours |
 
 The three exclusion rules overlap on purpose. In exercise 02, an exclusion that existed for 318 ms produced no event 5007, so the first rule could not see it. The registry rule caught it.
 

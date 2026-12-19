@@ -3,9 +3,11 @@ id: bbc45e67-a7ba-497f-8a2c-29fb2832a7f4
 status: experimental
 description: |
     Detects powershell.exe or pwsh.exe started with -ExecutionPolicy Bypass or Unrestricted (any abbreviation,
-    slash or Unicode dash prefix) and -File pointing into a user or Windows temp folder.
+    slash or Unicode dash prefix) and a .ps1 script in a user or Windows temp folder on the command line,
+    whether started with -File or -Command.
     The Sigma version uses substring matches with the windash modifier instead of the LimaCharlie rule's
-    regular expressions, so it is looser: it does not check that "bypass" is the value of the policy switch.
+    regular expressions, so it is looser: it does not check that "bypass" is the value of the policy switch,
+    or that the .ps1 is the file inside the temp folder.
     Portable version of the LimaCharlie rule lab-win-powershell-bypass-file-from-temp (Agentic SecOps Lab).
 references:
     - https://attack.mitre.org/techniques/T1059/001/
@@ -31,8 +33,8 @@ detection:
         CommandLine|contains:
             - 'bypass'
             - 'unrestricted'
-    selection_file:
-        CommandLine|windash|contains: ' -f'
+    selection_script:
+        CommandLine|contains: '.ps1'
     selection_temp:
         CommandLine|contains:
             - '\AppData\Local\Temp\'

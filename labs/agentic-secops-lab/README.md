@@ -291,10 +291,10 @@ A baseline is four parts captured together from a shut-off VM: the qcow2 disk (a
 
 | Baseline | Contents |
 | --- | --- |
-| `2026-12-09-patched` (default) | Fully updated, script block logging on, LimaCharlie sensor, clock fixed |
-| `2026-12-09-sbl` (fallback) | Script block logging on, before the latest updates |
+| `2026-12-19-defender-current` (default) | As `2026-12-09-patched`, with the Defender platform updated to 4.18.26110.10 and event 5007 collection checked after a reboot |
+| `2026-12-09-patched` (fallback) | Fully updated, script block logging on, LimaCharlie sensor, clock fixed. Restoring it starts a Defender platform update about 10 minutes after boot, which stalled the sensor's Defender event-log feed in exercise 04 |
+| `2026-12-09-sbl` | Script block logging on, before the latest updates |
 | `2026-12-08-lc-sensor` | LimaCharlie sensor installed |
-| `2026-12-07-sysmon` | Sysmon 15.22, SSH, guest agent; taken before the clock fix, so restoring it brings the wrong time zone back |
 
 After any restore, check the clock before trusting the endpoint's logs: `tzutil /g` shows Central and `w32time` is Running.
 
