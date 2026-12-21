@@ -2,8 +2,6 @@
 
 Independent security projects in security operations, incident investigation, detection engineering and secure AI automation.
 
-<!-- TODO (Clay): add one line here with the role you want and one contact link. -->
-
 ## Featured project: Agentic SecOps Lab
 
 A security operations environment that I built and run to test how well an AI agent investigates real endpoint telemetry.
