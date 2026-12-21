@@ -2,7 +2,7 @@
 
 > **About this report.** This is the AI operator's investigation of blind purple-team exercise 02, published as a work sample. It is unedited apart from removing platform identifiers: the organization ID and sensor ID are gone, and detection IDs, event atoms and script block IDs are cut to their first eight characters. Sections marked "added after the answer key" were written after the analyst revealed what had been run; the coverage table shows what the operator found before that. Addresses in 10.200.10.0/24 are the private lab network. ATT&CK IDs are as written on 2026-12-09; T1562.001 has since been revoked by MITRE and the lab's rules now use T1685 (see [detections](../detections/)).
 >
-> Context: [case study](../CASE-STUDY.md) · [runbook](../README.md) · [detection rules](../detections/)
+> Context: [case study](../CASE-STUDY.md) · [runbook](../RUNBOOK.md) · [detection rules](../detections/)
 
 | Field | Value |
 | --- | --- |

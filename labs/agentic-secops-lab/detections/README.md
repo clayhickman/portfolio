@@ -1,6 +1,6 @@
 # Detections
 
-The custom LimaCharlie detection and response (D&R) rules deployed in the [Agentic SecOps Lab](../CASE-STUDY.md), kept as code. Each rule was written after a purple-team exercise showed a gap. Each was tested in LimaCharlie before it went live, and is tested again here by CI on every change.
+The custom LimaCharlie detection and response (D&R) rules deployed in the [Agentic SecOps Lab](../), kept as code. Each rule was written after a purple-team exercise showed a gap. Each was tested in LimaCharlie before it went live, and is tested again here by CI on every change.
 
 **Coverage:** [generated/coverage.md](./generated/coverage.md) · **ATT&CK Navigator layer:** [generated/attack-navigator-layer.json](./generated/attack-navigator-layer.json) (open it in the [Navigator](https://mitre-attack.github.io/attack-navigator/) with "Open Existing Layer")
 
