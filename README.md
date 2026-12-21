@@ -48,6 +48,7 @@ These results measure development progress, not independently validated detectio
 
 Authorized cyber-range investigations using Microsoft Defender for Endpoint and Kusto Query Language (KQL).
 
+- [Diicot-linked Linux compromise](./threat-hunting-scenarios/diicot-linux/threat-report%28diicot-linux%29.md): Investigation of an unplanned cyber-range intrusion using endpoint telemetry, including SSH payload delivery, multi-stage malware execution, root cron persistence and a retrospective hash match to the Diicot malware family.
 - [Credential access investigation](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
 - [Simulated cryptomining investigation](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): Correlation of file, process, registry and network telemetry to investigate mining-like behavior and persistence.
 
