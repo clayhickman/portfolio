@@ -4,7 +4,6 @@
 
 .NOTES
     Author          : Clay Hickman
-    LinkedIn        : linkedin.com/in/clay-h-980ba5262
     GitHub          : github.com/clayhickman
     Date Created    : 2025-02-26
     Last Modified   : 2025-02-26
@@ -13,16 +12,10 @@
     Plugin IDs      : N/A
     STIG-ID         : WN10-00-000160
 
-.TESTED ON
-    Date(s) Tested  : 
-    Tested By       : 
-    Systems Tested  : 
-    PowerShell Ver. : 
+.EXAMPLE
+    PS C:\> .\WN10-00-000160.ps1
 
-.USAGE
-    Put any usage instructions here.
-    Example syntax:
-    PS C:\> .\STIG-ID-WN10-00-000160.ps1 
+    Run from an elevated PowerShell session.
 #>
 
 # Function to check SMBv1 status

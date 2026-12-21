@@ -3,7 +3,6 @@
     This PowerShell script prevents standard users from receiving User Account Control (UAC) elevation prompts.
 .NOTES
     Author          : Clay Hickman
-    LinkedIn        : linkedin.com/in/clay-h-980ba5262
     GitHub          : github.com/clayhickman
     Date Created    : 2025-02-26
     Last Modified   : 2025-02-26
@@ -12,16 +11,10 @@
     Plugin IDs      : N/A
     STIG-ID         : WN10-SO-000255
 
-.TESTED ON
-    Date(s) Tested  : 
-    Tested By       : 
-    Systems Tested  : 
-    PowerShell Ver. : 
+.EXAMPLE
+    PS C:\> .\WN10-SO-000255.ps1
 
-.USAGE
-    Put any usage instructions here.
-    Example syntax:
-    PS C:\> .\STIG-ID-WN10-SO-000255.ps1 
+    Run from an elevated PowerShell session.
 #>
 
 # Define registry path and values
