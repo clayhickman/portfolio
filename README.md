@@ -1,6 +1,6 @@
 # Cybersecurity Portfolio
 
-Security operations work that I built and ran myself: monitored endpoints, detection engineering as code, incident investigation, and an AI agent that works in a SOC under guardrails the platform enforces.
+Security operations work that I built and ran myself: monitored endpoints, detection engineering as code, incident investigation, and an AI agent that works in a SOC under enforced guardrails.
 
 ## Featured: Agentic SecOps Lab
 
