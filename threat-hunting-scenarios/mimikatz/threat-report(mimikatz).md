@@ -3,28 +3,41 @@
 
 > Scope: authorized cyber-range exercise. Findings reflect the original recorded telemetry.
 
-## Platforms and Languages Leveraged
+## Executive Summary
+
+This investigation examined suspected credential access on a Windows endpoint in an authorized cyber range. I used Microsoft Defender for Endpoint and KQL.
+
+The telemetry shows these events:
+
+- The user downloaded Mimikatz and renamed the executable to `mimi64.exe`.
+- A Mimikatz command referred to a credential output file.
+- The user tried to copy that file to another host, and the recorded connection failed.
+- The user ran commands to clear three event logs, and the PowerShell command history was deleted.
+
+The evidence does not show that credential extraction, data exfiltration or log clearing was successful. The recorded execution time is also before the download and rename times. More source telemetry is necessary to find how these events relate.
+
+## Environment and Tools
 - Windows 10 Virtual Machines (Microsoft Azure)
 - EDR Platform: Microsoft Defender for Endpoint
 - Kusto Query Language (KQL)
 
-## Scenario:
+## Scenario
 During a routine security review, the SOC team received indicators that Mimikatz had been downloaded and executed in the environment. Potential use of Mimikatz poses a significant threat, as it can extract credentials from memory (LSASS), leading to privilege escalation and lateral movement across the domain. Additionally, suspicious commands have been run that would indicate that an individual is attempting to cover their tracks. The goal is to detect and determine the intention behind any Mimikatz usage. Report any findings to management.
 
 ---
 
-### High-Level Mimikatz related IoC Discovery Plan:
+### Investigation Plan
 - **Check `DeviceFileEvents`** for any Mimikatz related events
 - **Check `DeviceProcessEvents`** for any signs of Mimikatz installation / execution, or exfiltration related commands.
 - **Check `DeviceNetworkEvents`** for any signs of outbound connections to remote hosts that may be used for exfiltration purposes.
 
 ---
 
-## Steps Taken
+## Investigation Findings
 
 ### 1. Searched the `DeviceFileEvents` table for Mimikatz
 
-Searched for any instances of Mimikatz being downloaded onto the device, and discovered that at `2025-03-01T22:37:51.0340907Z` the user "cmh-cyber" had initiated the download of "mimikatz-main.zip". At `2025-03-02T00:30:51.3210787Z` the "mimikatz-main.zip" file was extracted into `C:\Users\cmh-cyber\AppData\Local\Temp`. After extraction, it appears that the "mimikatz.exe" executable was renamed to "mimi64.exe" at `2025-03-02T00:31:13.4321249Z` consistent with possible filename-based evasion.
+Searched for any instances of Mimikatz being downloaded onto the device, and discovered that at `2025-03-01T22:37:51.0340907Z` the user "cmh-cyber" had initiated the download of "mimikatz-main.zip". At `2025-03-02T00:30:51.3210787Z` the "mimikatz-main.zip" file was extracted into `C:\Users\cmh-cyber\AppData\Local\Temp`. File telemetry records the rename of "mimikatz.exe" to "mimi64.exe" at `2025-03-02T00:31:13.4321249Z` consistent with possible filename-based evasion.
 
 **Query used to locate event:**
 
@@ -92,9 +105,9 @@ DeviceNetworkEvents
 
 ---
 
-### 5. Search `DeviceProcessEvents` for any post-exfiltration activity
+### 5. Searched `DeviceProcessEvents` for any post-exfiltration activity
 
-Searched for any activity after `2025-03-02T01:43:25.6836023Z` within the `ProcessCommandLine` field that would indicate the actor had made an attempt to clear their tracks post-exfiltration. At `2025-03-02T01:44:39.019939Z`, we see three wevtutil commands being executed by user "cmh-cyber" referencing the Application, Security and System logs, respectively. Successful log clearing requires separate corroboration.
+Searched the `ProcessCommandLine` field for possible anti-forensic activity after `2025-03-02T01:43:25.6836023Z`. Starting at `2025-03-02T01:44:39.019939Z`, process telemetry shows that the user "cmh-cyber" ran three wevtutil commands referencing the Application, Security and System logs, respectively. Successful log clearing requires separate corroboration.
 
 ***Query used to locate events:***
 
@@ -109,7 +122,7 @@ DeviceProcessEvents
 
 ---
 
-### 6. Search `DeviceFileEvents` for further post-exfiltration activity
+### 6. Searched `DeviceFileEvents` for further post-exfiltration activity
 
 Searched for any evidence of file deletion after `2025-03-02T01:43:25.6836023Z`. At `2025-03-02T01:44:28.1926134Z`, the file `ConsoleHost_history.txt` (which logs PowerShell command history on a per-user basis) was deleted by user "cmh-cyber", which is consistent with possible removal of command-history evidence.
 
