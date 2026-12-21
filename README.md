@@ -48,7 +48,7 @@ These results measure development progress, not independently validated detectio
 
 Authorized cyber-range investigations using Microsoft Defender for Endpoint and Kusto Query Language (KQL).
 
-- [Credential access investigation — Mimikatz](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
+- [Credential access investigation](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
 - [Simulated cryptomining investigation](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): Correlation of file, process, registry and network telemetry to investigate mining-like behavior and persistence.
 
 ## Windows security hardening
