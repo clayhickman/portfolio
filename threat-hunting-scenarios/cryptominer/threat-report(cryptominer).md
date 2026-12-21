@@ -7,17 +7,13 @@
 
 ## Executive Summary
 
-This investigation examined simulated cryptomining on a Windows endpoint in an authorized cyber range. The executable was a test program. It did not mine cryptocurrency.
+This authorized cyber-range investigation examined simulated cryptomining behavior on a Windows endpoint.
 
-I used KQL to correlate file, process, registry and network telemetry. The telemetry shows these events:
+Using KQL, I correlated file, process, network and registry telemetry to identify executable activity, persistence configuration and attempted removal of event-log evidence.
 
-- The user downloaded the test program and renamed it to `systemupdate.exe`.
-- A Run registry value pointed to the renamed program, which is a persistence method.
-- The user ran a command to create a scheduled task that starts at logon.
-- The endpoint recorded an outbound connection from the program to the private address in its configuration.
-- The user ran commands to clear three event logs.
+The investigation identified a renamed test executable, a registry-based persistence mechanism and network activity directed toward a configured private-network destination.
 
-The evidence does not show that the scheduled task was registered or that the logs were cleared. This report shows how to investigate mining-like telemetry. It does not confirm a cryptomining compromise.
+The test program did not perform actual cryptocurrency mining. The findings demonstrate investigation of mining-like telemetry rather than confirmation of a cryptomining compromise.
 
 ---
 

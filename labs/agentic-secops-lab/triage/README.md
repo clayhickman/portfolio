@@ -1,23 +1,25 @@
-# Automated first-pass alert triage
+# Automated First-Pass Alert Triage
 
-This component of the [Agentic SecOps Lab](../) investigates new or updated LimaCharlie alert cases without a person in the loop.
+This component provides unattended, AI-assisted investigation of new or updated LimaCharlie alert cases.
 
-Every five minutes, a Python runner looks for cases to triage. First, it checks the operator's permissions. Then it starts a headless Claude Code investigation that can use only twelve read-only MCP tools. Each investigation returns a structured result: a verdict, a confidence level, a priority, the detection IDs and a note with the evidence.
+A Python runner checks the operator's permissions for recognized unsafe grants, identifies eligible cases and starts a headless Claude Code investigation with a restricted set of twelve read-only MCP tools. Each investigation returns a structured triage result with a verdict, confidence level, priority, supporting evidence and investigation notes.
 
-The AI cannot isolate endpoints, change detection rules or change cases. I read each note, decide on the response, and close the case.
+The operator cannot contain endpoints, modify detection rules or change case status. The human analyst reviews each result and retains responsibility for escalation, remediation and case closure.
 
-| Capability | Purpose |
+The runner also enforces execution limits, tracks case revisions, records investigation costs and retains transcripts for audit.
+
+**Status:** Operational since December 19, 2026. Before that date, two historical case evaluations produced correct escalation decisions at estimated costs of $0.13 and $0.17. Live triage performance has not yet been measured during a blind validation exercise.
+
+| Implemented capability | Engineering value |
 | --- | --- |
-| Allow list of twelve read tools | Keeps the agent's capabilities to a minimum |
-| Permission check before each run | Stops the run if it finds a known unsafe permission |
-| Structured JSON result | Lets the runner validate and record each verdict |
-| Case revision tracking | Triages a case again only when it gets new detections |
-| Attempt limit for each case revision | Stops repeated failures |
-| Turn, cost, time and daily run limits | Control resource use |
-| Transcripts kept for 30 days | Support audit and troubleshooting |
-| Conservative verdict rules | Lower the risk that a real attack is dismissed |
-
-*Status, 21 December 2026: running every 5 minutes since 19 December. Backtested on two earlier cases. I have not measured the live time to triage yet; exercise 05 is the first planned measurement.*
+| Restricted allowlist of 12 tools | Minimizes agent capabilities |
+| Pre-flight permission check | Flags recognized unsafe permissions |
+| Structured JSON output | Enables programmatic handling of investigation results |
+| Case revision tracking | Prevents unnecessary repeat investigations |
+| Retry limits | Controls repeated execution failures |
+| Execution and cost limits | Controls resource consumption |
+| Transcript retention | Supports audit and troubleshooting |
+| Conservative verdict handling | Reduces inappropriate case dismissal |
 
 ## How it works
 

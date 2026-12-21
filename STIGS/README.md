@@ -1,8 +1,10 @@
-# Windows Security Hardening: DISA STIG
+# Windows Security Hardening — DISA STIG
 
-This folder contains fourteen PowerShell remediation scripts. Each script applies one selected requirement from the Windows 10 Security Technical Implementation Guide (STIG). The Defense Information Systems Agency (DISA) publishes the STIG.
+A collection of fourteen PowerShell remediation scripts for selected Windows 10 Defense Information Systems Agency (DISA) Security Technical Implementation Guide (STIG) requirements.
 
-These scripts are lab examples from February 2025, corrected in December 2026. They have no recorded test on a Windows computer.
+The collection covers Windows security configuration, legacy protocol restrictions, event-log settings and system policies.
+
+These scripts are laboratory remediation examples. Review each script against the applicable STIG revision, existing system configuration and organizational requirements before deployment.
 
 ## Scripts
 

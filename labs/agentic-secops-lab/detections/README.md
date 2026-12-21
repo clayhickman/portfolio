@@ -2,15 +2,17 @@
 
 [![Detections](https://github.com/clayhickman/portfolio/actions/workflows/detections.yml/badge.svg?branch=main)](https://github.com/clayhickman/portfolio/actions/workflows/detections.yml)
 
-This folder holds the detection-as-code for Windows endpoint telemetry from the [Agentic SecOps Lab](../). It contains ten custom LimaCharlie detection and response (D&R) rules and 65 test cases. I wrote each rule after a purple-team exercise showed a gap, and I tested it in LimaCharlie before it went live.
-
 | Custom rules | Test cases | Expected matches | Expected non-matches | Documented gaps |
 | --- | --- | --- | --- | --- |
 | 10 | 65 | 30 | 27 | 8 |
 
-*The counts come from the [generated coverage table](./generated/coverage.md) on 21 December 2026.*
+Counts from the generated coverage table, reviewed December 21, 2026.
 
-Each rule records its ATT&CK mapping, data sources, false positives, known gaps and test history. On every change, CI runs the tests offline and checks the ATT&CK mappings against a pinned release. It also generates Splunk and Elastic queries from the Sigma versions. The eight gap tests record evasions that the rules do not detect, so the known limits stay visible.
+This folder implements detection-as-code for Windows endpoint telemetry. It contains ten custom LimaCharlie rules and 65 associated test cases. Each rule documents its ATT&CK mapping, telemetry requirements, known limitations, false-positive considerations and validation history.
+
+The CI pipeline performs offline regression testing, validates ATT&CK mappings against a pinned release, and generates cross-platform queries through Sigma. Tests for known detection gaps preserve visibility into unresolved limitations.
+
+This folder holds the custom LimaCharlie detection and response (D&R) rules from the [Agentic SecOps Lab](../), kept as code. I wrote each rule after a purple-team exercise showed a gap and tested it in LimaCharlie before it went live. Here, CI tests it again on every change.
 
 **Coverage:** [generated/coverage.md](./generated/coverage.md) · **ATT&CK Navigator layer:** [generated/attack-navigator-layer.json](./generated/attack-navigator-layer.json) (open it in the [Navigator](https://mitre-attack.github.io/attack-navigator/) with "Open Existing Layer")
 

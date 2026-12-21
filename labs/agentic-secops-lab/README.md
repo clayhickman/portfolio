@@ -1,20 +1,22 @@
 # Agentic SecOps Lab
 
-The Agentic SecOps Lab is a reproducible security operations environment for building, testing and measuring AI-assisted incident investigation.
+## Overview
 
-It combines LimaCharlie endpoint detection and response (EDR), a monitored Windows 11 endpoint and a Claude Code investigation agent, the "AI operator". A separate automated workflow gives each new or updated alert case a first-pass triage.
+The Agentic SecOps Lab is a reproducible security operations environment for developing, testing and evaluating AI-assisted incident investigation.
 
-The AI operator works through a restricted set of tools and a dedicated read-only LimaCharlie identity. It investigates events, correlates telemetry and recommends responses. I decide the verdict, take every response action and close every case.
+The lab integrates LimaCharlie endpoint detection and response (EDR), a monitored Windows 11 endpoint and a Claude Code investigation agent. A separate automated triage workflow investigates new or updated alert cases without human intervention during the initial review.
 
-I test the system in blind purple-team exercises. Each one starts from a known endpoint baseline and follows a private answer key. Afterward, I compare the alerts and the AI's report with what I actually did. The exercises measure three things:
+The AI operator has restricted tool access and a dedicated read-only LimaCharlie identity. It can investigate security events, correlate telemetry, classify activity and recommend response actions. I retain operational authority over all response actions and case dispositions.
 
-1. **Detection coverage** across several telemetry sources.
-2. **Investigation quality**, including whether the AI finds activity that raised no alert.
-3. **Agent reliability** with restricted permissions and incomplete evidence.
+I evaluate the system through controlled purple-team exercises. Each exercise begins from a known endpoint baseline and uses a private answer key. I compare the resulting alerts and investigation findings against the recorded exercise activity.
 
-Across four exercises, alerts fired on 17 of 28 attack steps, and the AI operator found 25. Each miss led to a new detection rule, a new operator instruction or a better test plan.
+The project measures three primary capabilities:
 
-*Status, 21 December 2026: four exercises run and scored, and automated triage running. Exercise 05 is next. It will be the first validation run: I will freeze the rules and the operator before I prepare it, and use techniques the lab has not tested.*
+1. Detection coverage across multiple telemetry sources.
+2. Investigation quality, including the ability to identify activity that did not generate an alert.
+3. Agent reliability under restricted permissions and incomplete evidence.
+
+The infrastructure and evaluation methodology are designed to support additional security platforms, Linux endpoints and future industrial control system simulations.
 
 ## At a glance
 

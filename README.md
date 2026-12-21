@@ -1,69 +1,70 @@
 # Clay Hickman | Cybersecurity Portfolio
 
-Independent security projects in security operations, incident investigation, detection engineering and secure AI automation.
+Independent cybersecurity projects focused on security operations, incident investigation, detection engineering and secure AI automation.
 
 ## Featured project: Agentic SecOps Lab
 
-A security operations environment that I built and run to test how well an AI agent investigates real endpoint telemetry.
+A self-built security operations environment designed to evaluate AI-assisted incident investigation against real endpoint telemetry.
 
-The lab combines LimaCharlie EDR with Claude Code. The agent investigates security events and triages alert cases, and the platform enforces its read-only access. I run controlled attacks on a Windows 11 endpoint, score the alerts and the agent against a private answer key, and fix what they missed.
+The lab combines LimaCharlie EDR with Claude Code to automate alert triage and investigate security events under platform-enforced, read-only permissions. I design and conduct controlled adversary simulations, evaluate the results against a private answer key, and use each investigation to improve the system.
 
 ### Engineering highlights
 
-- **Detection as code:** Ten custom LimaCharlie rules (nine attack detections and one telemetry health check) with 65 test cases, MITRE ATT&CK mappings and Sigma versions. GitHub Actions tests every change and generates Splunk SPL and Elastic ES|QL queries.
-- **AI agent security:** A dedicated least-privilege identity, a restricted set of tools, and credentials kept out of the agent's reach. I tested the permission boundary live.
-- **Automated alert triage:** A Python runner investigates new alert cases unattended. It checks permissions first, returns structured results, caps cost and run time, and keeps a transcript of each run. I review every verdict and close every case.
-- **Reproducible infrastructure:** KVM/libvirt with segmented networks, VPN-only internet access, and scripts that restore the endpoint's disk, UEFI variables and virtual TPM together.
-- **Measured investigations:** Blind purple-team exercises scored against known ground truth, with evidence-based reports that separate what was observed from what was inferred.
+- **Detection-as-code:** Ten custom rules, including one telemetry health-check rule, with 65 test cases, MITRE ATT&CK mappings, Sigma translations and GitHub Actions CI. The pipeline generates Splunk SPL and Elastic ES|QL queries.
+- **Agent security:** A dedicated least-privilege identity, restricted MCP tool access, credential isolation and verified permission boundaries.
+- **Automated triage:** A Python-based runner performs unattended case investigations with structured output, execution limits, audit transcripts and human adjudication.
+- **Reproducible infrastructure:** KVM/libvirt, segmented networks, VPN-restricted egress and scripted Windows endpoint recovery using Btrfs reflinks.
+- **Investigation methodology:** Controlled purple-team exercises, evidence-based reporting, ground-truth scoring and systematic analysis of detection failures.
 
 ### Results
 
-| Exercise | 01 | 02 | 03 | 04 | Total |
-| --- | --- | --- | --- | --- | --- |
-| Attack steps that raised an alert | 2 of 7 | 5 of 7 | 4 of 7 | 6 of 7 | **17 of 28** |
-| Attack steps the AI agent found | 5 of 7 | 6 of 7 | 7 of 7 | 7 of 7 | **25 of 28** |
+| Measurement | Result |
+| --- | ---: |
+| Custom rules | 10 |
+| Detection test cases | 65 |
+| Development exercises | 4 |
+| Exercise steps that generated alerts | 17 of 28 |
+| Exercise steps identified during interactive AI investigations | 25 of 28 |
+| Steps identified in the two most recent exercises | 14 of 14 |
 
-Exercise 03 used new attack steps, and two of its seven had no detection rule on purpose, to test whether the agent would find them without an alert. It did.
+These results measure development progress, not independently validated detection or investigation accuracy. The automated triage system is running, but its live performance has not yet been evaluated against a blind exercise.
 
-These are development results: I designed each exercise around what the previous one missed. Exercise 05 will be the first validation run, with the rules and the agent frozen beforehand. The agent's results come from interactive investigations. I have not yet measured automated triage in a blind exercise. [Full limitations](./labs/agentic-secops-lab/README.md#what-the-numbers-do-and-dont-show)
+### Selected engineering findings
 
-### Selected findings
+- **Agent permission enforcement:** The AI agent refused the first isolation request in a controlled boundary test. I then approved a second request to test the platform, and it exposed an overprivileged AI identity. I corrected the permissions and verified that LimaCharlie rejected the same request on a retest.
+- **Multi-source detection:** Registry telemetry detected a short-lived security configuration change that was absent from the Defender event log.
+- **Telemetry reliability:** An investigation identified a silent Defender event-log collection failure. The AI agent and I compared endpoint records with EDR telemetry, confirmed delayed delivery and developed a health-check rule.
 
-- **The agent had more access than I intended.** It followed its instructions and refused my first request to isolate the endpoint. I then approved a second request to test the platform's own block, and the isolation went through: I had created the agent's API key under my owner account. I gave the agent a read-only identity and repeated the test, and LimaCharlie rejected the request. Instructions guide an agent, but permissions limit it.
-- **A second data source caught what the first one missed.** A script added a Microsoft Defender exclusion and removed it 318 ms later. Defender logged no event, but my rule on registry telemetry detected the change.
-- **A missing alert was a telemetry failure, not a rule failure.** The agent noticed that no Defender events had arrived since a Defender update. Comparing the endpoint's own log with the EDR data showed that the sensor was holding the events back. It delivered them about 3.5 hours later, after a reboot. I added a health-check rule that flags this kind of update.
-
-### Where to look
-
-**Start with the [five-minute case study](./labs/agentic-secops-lab/CASE-STUDY.md).** Then go deeper:
+### Project documentation
 
 - [Lab overview and architecture](./labs/agentic-secops-lab/)
+- [Technical case study](./labs/agentic-secops-lab/CASE-STUDY.md)
 - [Detection rules, tests and coverage](./labs/agentic-secops-lab/detections/)
-- [Automated alert triage](./labs/agentic-secops-lab/triage/)
-- [Exercise 04 investigation report, written by the agent](./labs/agentic-secops-lab/investigations/2026-12-18-exercise-04-investigation.md)
-- [Build and operations runbook](./labs/agentic-secops-lab/RUNBOOK.md)
+- [Automated SOC triage](./labs/agentic-secops-lab/triage/)
+- [Exercise 04 investigation report](./labs/agentic-secops-lab/investigations/2026-12-18-exercise-04-investigation.md)
+- [Infrastructure build and operations runbook](./labs/agentic-secops-lab/RUNBOOK.md)
 
 ## Threat hunting and incident investigation
 
-Investigations in an authorized cyber range, using Microsoft Defender for Endpoint and Kusto Query Language (KQL).
+Authorized cyber-range investigations using Microsoft Defender for Endpoint and Kusto Query Language (KQL).
 
-- [Credential access with Mimikatz](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): I traced a renamed Mimikatz executable, a failed attempt to copy a suspected credential dump to another host, commands to clear event logs, and deleted PowerShell history.
-- [Simulated cryptomining](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): I correlated file, process, registry and network telemetry to find a renamed test program, its Run key persistence and a recorded outbound connection.
+- [Credential access investigation — Mimikatz](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
+- [Simulated cryptomining investigation](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): Correlation of file, process, registry and network telemetry to investigate mining-like behavior and persistence.
 
 ## Windows security hardening
 
-- [DISA STIG remediation scripts](./STIGS/): Fourteen PowerShell scripts that apply selected Windows 10 STIG settings, including disabling SMBv1, command-line auditing and event log configuration.
+[DISA STIG remediation scripts](./STIGS/): A collection of PowerShell scripts that implement selected Windows 10 security configuration requirements, including legacy protocol restrictions, event-log configuration and execution controls.
 
-## Technical skills
+## Technical competencies
 
-| Area | Tools and technologies |
+| Domain | Technologies |
 | --- | --- |
-| Security operations | LimaCharlie EDR, Microsoft Defender for Endpoint, Microsoft Sentinel, KQL, Windows event logs, MITRE ATT&CK, Atomic Red Team |
-| Detection engineering | LimaCharlie D&R rules, Sigma, pySigma, GitHub Actions, generated Splunk SPL and Elastic ES\|QL |
-| AI agent security | Claude Code, Model Context Protocol (MCP), least-privilege identities, tool restrictions, unattended runs with cost limits |
-| Infrastructure | Linux (Arch), KVM/QEMU, libvirt, Btrfs, systemd, nftables, UFW, WireGuard, Microsoft Azure |
+| Security operations | LimaCharlie EDR, Microsoft Defender for Endpoint, KQL, Windows event logs, MITRE ATT&CK |
+| Detection engineering | Sigma, pySigma, LimaCharlie D&R, GitHub Actions, generated SPL and ES\|QL |
+| Agentic security | Claude Code, MCP, tool-access restrictions, least-privilege identities, automated triage |
+| Infrastructure | Linux, KVM/QEMU, libvirt, Btrfs, systemd, nftables, UFW, WireGuard, Azure |
 | Automation | Python, PowerShell, Bash, Git |
 
 ---
 
-I ran all attacks, investigations and remediation work in lab environments that I control or in an authorized cyber range.
+All security testing occurs in controlled laboratory environments or authorized cyber ranges. Investigation reports distinguish observed evidence, inference and unverified conclusions.

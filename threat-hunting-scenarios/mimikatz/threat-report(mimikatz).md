@@ -5,16 +5,13 @@
 
 ## Executive Summary
 
-This investigation examined suspected credential access on a Windows endpoint in an authorized cyber range. I used Microsoft Defender for Endpoint and KQL.
+This authorized cyber-range investigation examined suspected credential-access activity on a Windows endpoint using Microsoft Defender for Endpoint and KQL.
 
-The telemetry shows these events:
+The investigation identified suspicious executable activity, an attempted file transfer, commands associated with possible log clearing and deletion of PowerShell command history.
 
-- The user downloaded Mimikatz and renamed the executable to `mimi64.exe`.
-- A Mimikatz command referred to a credential output file.
-- The user tried to copy that file to another host, and the recorded connection failed.
-- The user ran commands to clear three event logs, and the PowerShell command history was deleted.
+Network telemetry showed that the observed transfer attempt failed. The available evidence did not establish successful credential extraction, successful data exfiltration or successful clearing of the referenced event logs.
 
-The evidence does not show that credential extraction, data exfiltration or log clearing was successful. The recorded execution time is also before the download and rename times. More source telemetry is necessary to find how these events relate.
+The recorded execution timestamp also predates the associated download and rename events. Additional source telemetry is necessary to establish their relationship.
 
 ## Environment and Tools
 - Windows 10 Virtual Machines (Microsoft Azure)
