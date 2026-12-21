@@ -26,6 +26,7 @@ Then I attack the endpoint from a private answer key. I score what the alerts ca
 *These are development runs: each exercise tested what the last one missed. Exercise 05 is the first frozen validation run. [Limitations](./labs/agentic-secops-lab/README.md#what-the-numbers-do-and-dont-show)*
 
 **Three findings I can walk you through:**
+
 - **The "read-only" AI wasn't.** In a planned boundary test, the agent isolated the host, because its key carried owner permissions. I rebuilt the identity so that the platform enforces read-only access, not the model's instructions. A retest proved it: the platform refused the call.
 - **A 318 ms evasion left no Defender event, but a second rule caught it.** I had built three exclusion rules on independent data sources, so one missing event did not blind detection.
 - **The AI noticed that its evidence had gone quiet.** It traced a missing alert to the EDR sensor, which silently held back one event-log channel after a Defender update and delivered it hours later.
