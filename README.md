@@ -20,7 +20,7 @@ I built the whole stack: a KVM/libvirt host with segmented, VPN-only lab network
 - **A 318 ms evasion left no Defender event, and a second rule caught it.** Three exclusion rules on independent data sources meant one missing event did not blind detection.
 - **The AI noticed its evidence had gone quiet.** It traced a missing alert to the EDR sensor silently stalling one event-log channel after a Defender update.
 
-**Start here:** [Lab overview](./labs/agentic-secops-lab/) · [5-minute case study](./labs/agentic-secops-lab/CASE-STUDY.md) · [AI investigation report](./labs/agentic-secops-lab/investigations/2026-12-09-exercise-02-investigation.md) · [Detection rules and CI](./labs/agentic-secops-lab/detections/) · [Build runbook](./labs/agentic-secops-lab/RUNBOOK.md)
+**Start here:** [Lab overview](./labs/agentic-secops-lab/) · [5-minute case study](./labs/agentic-secops-lab/CASE-STUDY.md) · [AI investigation report](./labs/agentic-secops-lab/investigations/2026-12-18-exercise-04-investigation.md) · [Automated triage](./labs/agentic-secops-lab/triage/) · [Detection rules and CI](./labs/agentic-secops-lab/detections/) · [Build runbook](./labs/agentic-secops-lab/RUNBOOK.md)
 
 ## Threat hunting and incident investigation
 

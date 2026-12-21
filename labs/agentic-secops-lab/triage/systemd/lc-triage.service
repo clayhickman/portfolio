@@ -1,0 +1,14 @@
+[Unit]
+Description=AI operator: headless first-pass triage of LimaCharlie cases
+Documentation=file://%h/agentic-secops-lab/operator/triage/README.md
+
+[Service]
+Type=oneshot
+# LC_OID=<organization ID> lives here, outside the repository (chmod 600).
+EnvironmentFile=%h/.config/lc-triage/env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/agentic-secops-lab/operator/triage/lc-triage-run
+TimeoutStartSec=15min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -57,7 +57,7 @@ Exercise 04 confirmed both fixes: the policy restore alerted, the sub-second exc
 
 **5. The alert that didn't fire was on the cleanup, not the attack.** In exercise 03 every attack step alerted as planned, but the step that restored the execution policy did not: setting it back to `Undefined` deletes the value instead of writing it. The operator reported the restore but didn't ask whether a rule should have fired on it. Two fixes followed: the rule now matches deletes, and the operator's rules now say to check every state change, reverts included, for its expected alert. ([Rule](./detections/rules/lab-win-powershell-execution-policy-changed.yaml))
 
-**6. A missing alert that was nobody's rule.** In exercise 04 a process exclusion stayed in place for 3.5 minutes and the event 5007 rule stayed silent. The operator noticed that LimaCharlie had received no Defender events at all since a Defender platform update 3 minutes earlier, while other logs kept flowing. It called the cause unknown and asked for the endpoint's own log. That log showed Defender had written every event, so the sensor had stopped delivering that one channel. Comparing record numbers pinned the stall to the second of the update. A reboot released the held events, hours late. Fixes: a baseline with Defender already updated, a health-check rule that marks the moment, and an operator rule to compare record numbers when a log goes quiet. ([Rule](./detections/rules/lab-win-defender-platform-changed.yaml))
+**6. A missing alert that was nobody's rule.** In exercise 04 a process exclusion stayed in place for 3.5 minutes and the event 5007 rule stayed silent. The operator noticed that LimaCharlie had received no Defender events at all since a Defender platform update 3 minutes earlier, while other logs kept flowing. It called the cause unknown and asked for the endpoint's own log. That log showed Defender had written every event, so the sensor had stopped delivering that one channel. Comparing record numbers pinned the stall to the second of the update. A reboot released the held events, hours late. Fixes: a baseline with Defender already updated, a health-check rule that marks the moment, and an operator rule to compare record numbers when a log goes quiet. ([Report](./investigations/2026-12-18-exercise-04-investigation.md), [rule](./detections/rules/lab-win-defender-platform-changed.yaml))
 
 ## How the AI operator is held to an evidence standard
 
@@ -71,9 +71,11 @@ Exercise 04 confirmed both fixes: the policy restore alerted, the sub-second exc
 
 | Sample | What it shows |
 | --- | --- |
+| [Exercise 04 investigation](./investigations/2026-12-18-exercise-04-investigation.md) | The AI operator's report on a blind run: all seven steps found, two missing alerts explained (one a documented gap, one a sensor collection stall traced by record numbers), written blind and updated twice as evidence arrived |
 | [Exercise 02 investigation](./investigations/2026-12-09-exercise-02-investigation.md) | The AI operator's full report: timeline, process tree, ATT&CK mapping, 88-entry query log, its own miss, and scoring |
 | [Detection rules](./detections/) | Ten LimaCharlie rules with ATT&CK mapping, false positives, known gaps and unit tests; Sigma versions converted to Splunk SPL and Elastic ES\|QL |
 | [Build runbook](./RUNBOOK.md) | Architecture, network isolation, fifteen problems diagnosed and fixed, operations |
+| [Automated triage](./triage/) | Scheduled, headless, read-only first-pass triage: runner, prompt, permission profile, guardrails |
 | [Scripts](./scripts/) | Baseline and restore, safe shutdown, keyring-backed MCP authentication, permission check |
 
 ## What's next

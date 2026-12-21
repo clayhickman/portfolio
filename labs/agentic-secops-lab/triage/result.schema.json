@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["case_number", "verdict", "confidence", "priority", "summary",
+               "first_detection_time", "last_detection_time", "detection_ids",
+               "queries_run", "note_markdown"],
+  "properties": {
+    "case_number": {"type": "integer"},
+    "verdict": {"type": "string", "enum": ["escalate", "known-benign", "inconclusive"]},
+    "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+    "priority": {"type": "string", "enum": ["P1", "P2", "P3", "P4"]},
+    "summary": {"type": "string", "description": "Three lines at most, each claim labelled observed, inferred or unknown"},
+    "known_benign_entry": {"type": "string", "description": "The CLAUDE.md known-benign entry matched. Required when verdict is known-benign"},
+    "first_detection_time": {"type": "string", "description": "UTC ISO 8601 time of the earliest detection in the case, from the detection record"},
+    "last_detection_time": {"type": "string", "description": "UTC ISO 8601 time of the newest detection in the case, from the detection record"},
+    "detection_ids": {"type": "array", "items": {"type": "string"}},
+    "related_outside_case": {"type": "array", "items": {"type": "string"}, "description": "Detection IDs outside the case that look related"},
+    "queries_run": {"type": "integer", "description": "LimaCharlie tool calls made, including empty results"},
+    "note_markdown": {"type": "string", "description": "The full triage note in the format TRIAGE.md gives"}
+  }
+}

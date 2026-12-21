@@ -14,7 +14,7 @@ I built and run every part of it: the hypervisor host and segmented networks, a 
 | **Telemetry** | LimaCharlie EDR: process, network, DNS and full registry events, plus the Defender and PowerShell event logs |
 | **Detections** | Ten custom rules mapped to MITRE ATT&CK v20.1, each with unit tests, a Sigma version and CI; on top of the vendor's managed rule set |
 | **AI operator** | Claude Code through LimaCharlie's MCP server. A read-only platform identity enforces the boundary; instructions and tool permissions narrow it further |
-| **Automated triage** | A timer picks up new or grown alert cases, runs a headless, read-only AI pass with hard cost and turn limits, and writes a verdict: escalate, known-benign or inconclusive. I close every case |
+| **Automated triage** | A timer picks up new or grown alert cases, runs a headless, read-only AI pass with hard cost and turn limits, and writes a verdict: escalate, known-benign or inconclusive. I close every case. [Design, guardrails and code](./triage/) |
 | **Method** | Blind purple-team exercises scored against a private answer key: alert coverage, AI findings, autonomy by incident-response phase, verdict agreement |
 
 ## How it fits together
@@ -58,14 +58,15 @@ These are development runs, not a validation: each exercise tested what the prev
 
 **An exclusion removed in 318 ms left no Defender event, and a second rule caught it anyway.** Defender logs event 5007 about half a second after an exclusion changes, so a faster add-and-remove leaves no record. I had built three exclusion rules on independent sources (the event log, the registry, PowerShell script blocks). The registry rule fired. A calibration session later measured the threshold: 548 ms logged, 420 ms did not. ([Rules](./detections/))
 
-**The AI noticed its evidence had gone quiet, and traced why.** In exercise 04 a Defender exclusion raised no 5007 alert. The operator saw that no Defender events at all had arrived since a Defender platform update three minutes earlier, called the cause unknown, and asked for the endpoint's own log. Comparing record numbers showed the sensor had stopped delivering that one channel at the second of the update and released the held records hours later. It became a new baseline, a health-check rule and a new operator rule for when a log goes quiet. ([Case study, finding 6](./CASE-STUDY.md#six-findings-id-talk-about-in-an-interview))
+**The AI noticed its evidence had gone quiet, and traced why.** In exercise 04 a Defender exclusion raised no 5007 alert. The operator saw that no Defender events at all had arrived since a Defender platform update three minutes earlier, called the cause unknown, and asked for the endpoint's own log. Comparing record numbers showed the sensor had stopped delivering that one channel at the second of the update and released the held records hours later. It became a new baseline, a health-check rule and a new operator rule for when a log goes quiet. ([The operator's report](./investigations/2026-12-18-exercise-04-investigation.md))
 
 ## Start here
 
 | If you have | Read |
 | --- | --- |
 | 5 minutes | [Case study](./CASE-STUDY.md): the question, the design, results and six findings |
-| 15 minutes | [Exercise 02 investigation](./investigations/2026-12-09-exercise-02-investigation.md): the AI operator's full report, with timeline, process tree, ATT&CK mapping, an 88-entry query log and its own miss |
+| 15 minutes | [Exercise 04 investigation](./investigations/2026-12-18-exercise-04-investigation.md): the AI operator's report, written blind and then updated twice, where it found all seven steps and traced a silent collection failure. Or [exercise 02](./investigations/2026-12-09-exercise-02-investigation.md), with an 88-entry query log and the operator's own miss |
+| AI automation interest | [Automated triage](./triage/): the scheduled, headless, read-only triage runner, its prompt, permission profile and eleven guardrails |
 | Detection engineering interest | [Detection rules](./detections/): rules as code with tests, known gaps, Sigma, Splunk and Elastic output, and CI |
 | Infrastructure interest | [Build runbook](./RUNBOOK.md): architecture, firewall layers, guardrails, and fifteen problems diagnosed and fixed |
 | Code | [Scripts](./scripts/): consistent VM baselines and restores, safe shutdown, keyring-backed authentication, a read-only permission check |
@@ -78,7 +79,7 @@ These are development runs, not a validation: each exercise tested what the prev
 
 **The AI operator.** Three guardrail layers, each on its own: rules of engagement (investigate and recommend, never respond), Claude Code tool permissions, and the LimaCharlie identity, which is the one that enforces. The operator works to a written evidence standard: every claim labelled observed, inferred or unknown; every query logged with its time range and result count, including empty ones; "inconclusive" allowed when a source is missing. Its rules change only through pull requests I review.
 
-**Automated first-pass triage.** Every five minutes a systemd timer looks for cases that are new or have grown. For each, it runs a headless AI pass with no file, shell or web tools, only a dozen named LimaCharlie read tools. Guardrails: a read-only pre-flight check, a kill-switch file, a 40-turn cap, a $1 budget per case, at most 3 cases per run and 40 runs a day. Backtests cost $0.13 to $0.17 per case.
+**Automated first-pass triage.** Every five minutes a systemd timer looks for cases that are new or have grown. For each, it runs a headless AI pass with no file, shell or web tools, only a dozen named LimaCharlie read tools. Guardrails: a read-only pre-flight check, a kill-switch file, a 40-turn cap, a $1 budget per case, at most 3 cases per run and 40 runs a day. Backtests cost $0.13 to $0.17 per case. ([Details and code](./triage/))
 
 **Blind exercises.** I write a private answer key of seven steps and run them from a fresh baseline, with host-side session logging for exact timing. The operator investigates without seeing the key. Then I reveal it and score coverage, autonomy and verdict agreement.
 
