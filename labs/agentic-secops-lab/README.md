@@ -1,38 +1,38 @@
 # Agentic SecOps Lab
 
-**A home security operations center (SOC) where an AI agent investigates attacks that I run against my own Windows computer. The AI can read the evidence but cannot change anything. I don't tell it what I did, then I score what it found.**
+The Agentic SecOps Lab is a reproducible security operations environment for building, testing and measuring AI-assisted incident investigation.
 
-Across four exercises, automatic alerts caught 17 of 28 attack steps, and the AI found 25.
+It combines LimaCharlie endpoint detection and response (EDR), a monitored Windows 11 endpoint and a Claude Code investigation agent, the "AI operator". A separate automated workflow gives each new or updated alert case a first-pass triage.
 
-I built and run every part of the lab:
+The AI operator works through a restricted set of tools and a dedicated read-only LimaCharlie identity. It investigates events, correlates telemetry and recommends responses. I decide the verdict, take every response action and close every case.
 
-- The Linux host that runs the virtual machines, and the separate networks they use.
-- A Windows 11 virtual machine, the "endpoint". LimaCharlie, an endpoint detection and response (EDR) tool, records what happens on it and raises alerts.
-- Ten custom detection rules, kept as code and tested automatically on every change.
-- An AI operator (Claude Code) that investigates alongside me but cannot change anything.
-- Automated triage: the same AI takes a first look at every new case (a group of related alerts).
+I test the system in blind purple-team exercises. Each one starts from a known endpoint baseline and follows a private answer key. Afterward, I compare the alerts and the AI's report with what I actually did. The exercises measure three things:
 
-Every exercise ends with a scored report. Before the next one, I fix what was missed: a new detection rule, a new instruction for the AI, or a better test plan.
+1. **Detection coverage** across several telemetry sources.
+2. **Investigation quality**, including whether the AI finds activity that raised no alert.
+3. **Agent reliability** with restricted permissions and incomplete evidence.
 
-*Status, 21 December 2026: four exercises run and scored, and automated triage running. Exercise 05 is next. For it, I will freeze the rules and the AI's instructions, then use attack techniques the lab has not seen.*
+Across four exercises, alerts fired on 17 of 28 attack steps, and the AI operator found 25. Each miss led to a new detection rule, a new operator instruction or a better test plan.
+
+*Status, 21 December 2026: four exercises run and scored, and automated triage running. Exercise 05 is next. It will be the first validation run: I will freeze the rules and the operator before I prepare it, and use techniques the lab has not tested.*
 
 ## At a glance
 
 | | |
 | --- | --- |
-| **Endpoint** | Windows 11 Pro on KVM/libvirt with UEFI Secure Boot firmware and a virtual TPM; Defender, PowerShell script block logging, Sysmon |
+| **Endpoint** | Windows 11 Pro on KVM/libvirt with UEFI Secure Boot firmware and a virtual TPM; Defender and PowerShell script block logging. Sysmon is installed, but LimaCharlie does not collect its log yet |
 | **Telemetry** | LimaCharlie EDR: process, network, DNS and full registry events, plus the Defender and PowerShell event logs |
-| **Detections** | Ten custom rules with MITRE ATT&CK v20.1 mappings. Each rule has unit tests, a Sigma version and CI. They run alongside the vendor's managed rule set |
-| **AI operator** | Claude Code, connected to LimaCharlie through its MCP server (the interface that gives an AI access to a tool). It has its own LimaCharlie account with read-only permissions, so LimaCharlie refuses any change. Its instructions and Claude Code's own tool permissions add two more limits |
-| **Automated triage** | A timer checks for cases that are new or have gained alerts. For each one, it starts a read-only AI review that runs unattended, with hard limits on cost and length. The AI writes a verdict: escalate, known-benign or inconclusive. I close every case. [Design, guardrails and code](./triage/) |
-| **Method** | Blind purple-team exercises: I run the attack and the defense, and the AI investigates without seeing the list of attack steps. I score what the alerts caught, what the AI found, how much it did without my help, and whether we reached the same conclusion |
+| **Detections** | Ten custom rules (nine attack detections, one telemetry health check) mapped to MITRE ATT&CK v20.1, with 65 test cases, Sigma versions and CI. They run alongside the vendor's managed rules |
+| **AI operator** | Claude Code through the LimaCharlie Model Context Protocol (MCP) server. LimaCharlie permissions enforce read-only access, Claude Code tool permissions restrict it further, and written rules of engagement guide its behavior |
+| **Automated triage** | A Python runner on a five-minute timer picks up new or updated cases and starts an unattended, read-only investigation with cost and turn limits. Each one returns a structured verdict: escalate, known-benign or inconclusive. [Design, guardrails and code](./triage/) |
+| **Method** | Blind purple-team exercises scored against a private answer key for alert coverage, AI findings, autonomy in each incident-response phase, and agreement with my verdict |
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
     subgraph host["Linux host · KVM/libvirt · segmented networks, VPN-only egress"]
-        ep["win11-ep01<br/>Windows 11 · Defender · Sysmon<br/>LimaCharlie sensor"]
+        ep["win11-ep01<br/>Windows 11 · Defender<br/>LimaCharlie sensor"]
         op["AI operator<br/>Claude Code, interactive<br/>investigates, recommends"]
         tri["Automated triage<br/>systemd timer, headless<br/>first-pass verdict"]
     end
@@ -50,31 +50,33 @@ flowchart LR
     me -- "new rules and<br/>operator lessons" --> lc
 ```
 
-The AI operator and the automated triage both use a LimaCharlie account that can read the evidence, alerts, rules and cases but cannot change them. Only I can disconnect a computer, change a rule or close a case.
+The AI operator and the automated triage share a LimaCharlie identity that can read sensors, events, detections, rules and cases but cannot change them. Endpoint isolation, rule changes and case changes stay with me.
 
 ## Results
 
 | | Ex 01 (8 Dec) | Ex 02 (9 Dec) | Ex 03 (15 Dec) | Ex 04 (18 Dec) |
 | --- | --- | --- | --- | --- |
 | Attack steps that raised an alert | 2 of 7 | 5 of 7 | 4 of 7 (5 had a rule meant to catch them) | 6 of 7 (all 6 that had a rule meant to catch them) |
-| Attack steps the AI found | 5 of 7 | 6 of 7 | 7 of 7 | 7 of 7 |
-| The AI's conclusion matched mine | No (it could not tell whether the activity was authorized, because the data it needed was not collected) | Yes | Yes | Yes |
+| Attack steps the AI operator found | 5 of 7 | 6 of 7 | 7 of 7 | 7 of 7 |
+| Operator's verdict matched mine | No (it correctly left authorization open, because the telemetry could not settle it) | Yes | Yes | Yes |
 
-I improved the lab after each exercise and designed the next one around what was missed, so these scores show progress, not proof. Before you quote the numbers, read [what the numbers do and don't show](#what-the-numbers-do-and-dont-show).
+In exercise 03, two of the seven steps had no rule on purpose, to test whether the operator finds activity that raises no alert.
+
+These are development results, not a validation: I designed each exercise around what the previous one missed. Before you quote the numbers, read [what the numbers do and don't show](#what-the-numbers-do-and-dont-show).
 
 ## Three findings
 
-**My "read-only" AI was able to cut a computer off the network.** The AI had instructions never to change anything, and it refused when I asked it to isolate the endpoint (disconnect it from the network). To check that there was a second barrier, I then approved one isolation request myself and expected LimaCharlie to block it. It didn't, and the endpoint went offline. The cause was my mistake: I had created the AI's API key under my own owner account, so it had full permissions. Until then, only the AI's instructions had stood in the way.
+**An overprivileged AI identity, exposed by a planned boundary test.** The AI operator followed its rules of engagement and refused my first request to isolate the endpoint. To test the platform's own block, I then approved one isolation call and expected LimaCharlie to reject it. LimaCharlie accepted it, and the endpoint went offline. I had created the operator's API key under my owner account, so the key had owner permissions, and the written instructions had been the only working control.
 
-I gave the AI its own LimaCharlie account with read-only permissions. I moved its key into the operating system's protected key storage, and I wrote a [script that checks its permissions](./scripts/lc-operator-check). When I repeated the test, LimaCharlie refused the request with `401 missing permission sensor.task`. The lesson: instructions tell an AI what it should do, but only permissions limit what it can do. ([Incident write-up](./RUNBOOK.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
+I replaced the key with one from a dedicated read-only user and moved it into the OS keyring, behind a helper that issues short-lived tokens. I also wrote a [pre-flight check](./scripts/lc-operator-check) that flags known unsafe permissions. On the retest, LimaCharlie rejected the call with `401 missing permission sensor.task`. Instructions guide an agent, but permissions limit it. ([Incident write-up](./RUNBOOK.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
 
-**One of my alerts missed an attack step that lasted a third of a second. Another caught it.** Attackers sometimes add an "exclusion" to Microsoft Defender, the antivirus built into Windows. It tells Defender to ignore a folder, so they can hide files there. In exercise 02, my script added an exclusion and removed it 318 milliseconds later. Defender takes about half a second to log a change like this (as event 5007), so it logged nothing, and the alert that reads Defender's log saw nothing.
+**A 318 ms Defender exclusion that Defender never logged.** Attackers add exclusions so that Defender ignores their files. In exercise 02, a script added one and removed it 318 ms later. Defender wrote no event 5007, so the rule on that log had nothing to match. I had written three rules on independent sources (the Defender log, the registry and PowerShell script blocks), and the registry rule fired.
 
-I had written three rules for this technique, each using a different source of evidence: Defender's log, the Windows registry (where the setting is stored) and PowerShell's record of the commands that ran. The registry rule caught it. Later, I measured the timing: a change that lasted 548 ms was logged, and one that lasted 420 ms was not. The lesson: don't rely on one source of evidence for an important alert. ([Rules](./detections/))
+I later measured the timing on this endpoint: an exclusion that lasted 548 ms was logged, and one that lasted 420 ms was not. That result covers one Windows build and one Defender platform version. ([Rules](./detections/))
 
-**An alert didn't fire, and the AI spotted that evidence was missing.** In exercise 04, I added a Defender exclusion that should have raised an alert from Defender's log, and that alert never came. The AI noticed that no Defender logs at all had arrived since Defender updated itself three minutes earlier, while other logs kept arriving. It said that it did not know the cause, and it asked for the endpoint's own copy of the log.
+**A missing alert that was a telemetry failure, not a rule failure.** In exercise 04, a Defender exclusion raised no event 5007 alert. The operator saw that no Defender events had arrived since a Defender platform update three minutes earlier, while other logs kept arriving. It reported the cause as unknown and asked for the endpoint's own log.
 
-That copy showed that Defender had recorded everything. Every log record has a number, and comparing the numbers showed that the records stopped arriving during the update. The LimaCharlie software on the endpoint was holding them back, with no warning, and delivered them about 3.5 hours later, after a reboot. I then made three fixes: a new starting image with Defender already updated, a rule that tells me when such an update happens, and an instruction for the AI to compare record numbers when a log goes silent. The lesson: no alert can mean no attack, or it can mean no data. ([The AI's report](./investigations/2026-12-18-exercise-04-investigation.md))
+That log showed that Defender had recorded every event. A comparison of record numbers showed that delivery stopped during the update: the LimaCharlie sensor was holding back that one channel. It delivered the events about 3.5 hours later, after a reboot. Three fixes followed: a new baseline with Defender already updated, a health-check rule that flags platform updates, and an operator instruction to compare record numbers when a log goes quiet. ([The operator's report](./investigations/2026-12-18-exercise-04-investigation.md))
 
 ## Start here
 
@@ -85,19 +87,19 @@ That copy showed that Defender had recorded everything. Every log record has a n
 | AI automation interest | [Automated triage](./triage/): the scheduled, headless, read-only triage runner, its prompt, its permission profile and its eleven guardrails |
 | Detection engineering interest | [Detection rules](./detections/): rules as code with tests, known gaps, Sigma, Splunk and Elastic output, and CI |
 | Infrastructure interest | [Build runbook](./RUNBOOK.md): architecture, firewall layers, guardrails, and fifteen problems diagnosed and fixed |
-| Code | [Scripts](./scripts/): consistent VM baselines and restores, safe shutdown, keyring-based authentication, a read-only permission check |
+| Code | [Scripts](./scripts/): consistent VM baselines and restores, safe shutdown, keyring-based authentication, a pre-flight check for unsafe permissions |
 
 ## How it works
 
-**Endpoint and recovery.** `win11-ep01` runs on its own lab network. This network reaches the internet only through a VPN with a kill switch, and it cannot reach any other private network. [Baseline scripts](./scripts/) capture the disk, the UEFI variables, the TPM state and the VM definition together, and restore them as one unit. Thus, every exercise starts from the same known state.
+**Endpoint and recovery.** `win11-ep01` runs on its own lab network. This network reaches the internet only through a VPN with a kill switch, and it cannot reach any other private network. [Baseline scripts](./scripts/) capture the disk, the UEFI variables and the TPM state together, and restore them as one unit. They also save a copy of the VM definition for reference, but the restore does not apply it. Thus, every exercise starts from a known baseline.
 
 **Detection as code.** Each [`lab-` rule](./detections/) exists because an exercise showed a gap. Before I deploy a rule, I do three checks. I unit-test it on real lab events, replay it over the exercise that exposed the gap, and search days of telemetry for false positives. In the repository, CI checks each rule against the current ATT&CK release, runs its tests offline, and converts its Sigma version to Splunk SPL and Elastic ES|QL.
 
-**The AI operator.** The operator has three guardrail layers, and each one works independently:
+**The AI operator.** The operator has three guardrail layers. One guides its behavior, and two enforce limits:
 
-- Rules of engagement (investigate and recommend, never respond).
-- Claude Code tool permissions.
-- The LimaCharlie identity, which is the layer that enforces.
+- **Rules of engagement** tell the model to investigate and recommend, never to respond. They are instructions, not access control.
+- **Claude Code tool permissions** block or ask before specified tools and commands.
+- **The LimaCharlie identity** has read-only permissions, so the platform rejects changes even if the other two layers fail.
 
 The operator works to a written evidence standard. Each claim has a label: observed, inferred or unknown. The operator logs every query with its time range and result count, including queries with no results. It can give the verdict "inconclusive" when a source is missing. Its rules change only through pull requests that I review.
 
@@ -121,4 +123,4 @@ The operator works to a written evidence standard. Each claim has a label: obser
 3. **A degraded-evidence test:** I will remove a telemetry source on purpose and check that the operator answers "inconclusive" instead of guessing.
 4. **A Linux endpoint** and cross-platform rules.
 
-*Tools: LimaCharlie EDR, Microsoft Defender, Sysmon, Windows event logs, PowerShell, Claude Code with MCP, Sigma and pySigma, MITRE ATT&CK, Atomic Red Team, KVM/QEMU/libvirt, OVMF and swtpm, Btrfs, nftables and UFW, systemd, Bash, Python, GitHub Actions.*
+*Tools: LimaCharlie EDR, Microsoft Defender, Sysmon (installed, not yet collected), Windows event logs, PowerShell, Claude Code with MCP, Sigma and pySigma, MITRE ATT&CK, Atomic Red Team, KVM/QEMU/libvirt, OVMF and swtpm, Btrfs, nftables and UFW, systemd, Bash, Python, GitHub Actions.*

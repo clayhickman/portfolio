@@ -1,6 +1,21 @@
-# Automated first-pass triage
+# Automated first-pass alert triage
 
-In the [Agentic SecOps Lab](../), the AI operator gives every new alert case a first triage within minutes. No person is in the loop, and the AI cannot change anything. The operator returns a short triage note and a verdict. I read the note, decide, and then close or investigate the case.
+This component of the [Agentic SecOps Lab](../) investigates new or updated LimaCharlie alert cases without a person in the loop.
+
+Every five minutes, a Python runner looks for cases to triage. First, it checks the operator's permissions. Then it starts a headless Claude Code investigation that can use only twelve read-only MCP tools. Each investigation returns a structured result: a verdict, a confidence level, a priority, the detection IDs and a note with the evidence.
+
+The AI cannot isolate endpoints, change detection rules or change cases. I read each note, decide on the response, and close the case.
+
+| Capability | Purpose |
+| --- | --- |
+| Allow list of twelve read tools | Keeps the agent's capabilities to a minimum |
+| Permission check before each run | Stops the run if it finds a known unsafe permission |
+| Structured JSON result | Lets the runner validate and record each verdict |
+| Case revision tracking | Triages a case again only when it gets new detections |
+| Attempt limit for each case revision | Stops repeated failures |
+| Turn, cost, time and daily run limits | Control resource use |
+| Transcripts kept for 30 days | Support audit and troubleshooting |
+| Conservative verdict rules | Lower the risk that a real attack is dismissed |
 
 *Status, 21 December 2026: running every 5 minutes since 19 December. Backtested on two earlier cases. I have not measured the live time to triage yet; exercise 05 is the first planned measurement.*
 
@@ -18,7 +33,7 @@ flowchart LR
 ```
 
 1. A [systemd user timer](./systemd/) starts [`lc-triage-run`](./lc-triage-run) every 5 minutes.
-2. The runner stops immediately if a kill-switch file exists, or if the read-only permission check ([`lc-operator-check`](../scripts/lc-operator-check)) does not pass.
+2. The runner stops immediately if a kill-switch file exists, or if the permission check ([`lc-operator-check`](../scripts/lc-operator-check)) does not pass. The check looks for known unsafe permissions. It does not compare the identity with a strict allow list.
 3. The runner lists LimaCharlie cases and picks the ones that are new or have gained detections. It waits until a case's detection count has been stable for 5 minutes, because new events take a few minutes to become searchable.
 4. For each case, the runner starts Claude Code headless (`claude -p`) with the [triage prompt](./TRIAGE.md), the case record and its time window. The run has **no file, shell, web or agent tools**. It loads only twelve named LimaCharlie read tools. The runner removes every other tool that the MCP server offers (about 500, including write tools) from the model's context.
 5. The model returns a [structured result](./result.schema.json): verdict, confidence, priority, detection IDs, query count and the note. The runner writes the files, not the model.
@@ -31,12 +46,12 @@ flowchart LR
 | G2 | No built-in tools (`--tools ""`), `--permission-mode dontAsk` (deny instead of prompt), only the project's settings, only the LimaCharlie MCP server | Claude Code; runner |
 | G3 | Allow list of twelve read tools ([`settings.triage.json`](./settings.triage.json)). Replay, rule tests and every write tool are left off the list, so they are denied | Claude Code |
 | G4 | Telemetry is untrusted. If text in an event reads like an instruction, the run reports it as an indicator and the verdict must be `escalate`. With G2 and G3, a hijacked run can only read LimaCharlie and return a wrong note | Prompt; tool list |
-| G5 | Conservative verdicts: `known-benign` needs a process-tree match to a named known-benign entry, and no state change that a lab rule covers. Otherwise, the runner records `escalate`. The AI never changes cases | Runner; prompt; LimaCharlie |
+| G5 | Conservative verdicts: `known-benign` needs a process-tree match to a named known-benign entry, and no state change that a lab rule covers. If the model gives no named entry, the runner records `escalate`. The AI never changes cases | Runner; prompt; LimaCharlie |
 | G6 | Limits: 40 turns and a $1 estimated budget per run, 13-minute timeout, at most 3 cases per tick, **at most 40 Claude runs per UTC day**, 3 attempts per case revision. The worst case is therefore about $40 a day | Claude Code; runner; systemd |
 | G7 | Kill switch: a `PAUSE` file, or disabling the timer | Runner; systemd |
 | G8 | Fresh context for every run, no memory between runs | Claude Code |
-| G9 | Full transcript of each run kept for audit | Runner |
-| G10 | Nothing leaves the laptop on its own: no git, web or messages. Desktop notifications carry only the case number, verdict and priority | Tool list; runner |
+| G9 | Full transcript of each run kept for 30 days for audit | Runner |
+| G10 | The run has no web, messaging or Git publishing tools. It sends data only to the two cloud services that it needs: Claude and LimaCharlie. Desktop notifications carry only the case number, verdict and priority | Tool list; runner |
 | G11 | The run cannot read exercise answer keys | Settings |
 
 ## What it measures
