@@ -1,20 +1,20 @@
 # Agentic SecOps Lab
 
-**A home SOC where an AI agent investigates real EDR telemetry with read-only access that the platform enforces. Blind purple-team exercises measure how well it does.**
+**A home security operations center (SOC) where an AI agent investigates attacks that I run against my own Windows computer. The AI can read the evidence but cannot change anything. I don't tell it what I did, then I score what it found.**
 
-In four development exercises, alerts fired on 17 of 28 attack steps, and the AI operator found 25.
+Across four exercises, automatic alerts caught 17 of 28 attack steps, and the AI found 25.
 
 I built and run every part of the lab:
 
-- The hypervisor host and the segmented networks.
-- A hardened Windows 11 endpoint that LimaCharlie EDR monitors.
-- Ten custom detection rules, kept as tested code.
+- The Linux host that runs the virtual machines, and the separate networks they use.
+- A Windows 11 virtual machine, the "endpoint". LimaCharlie, an endpoint detection and response (EDR) tool, records what happens on it and raises alerts.
+- Ten custom detection rules, kept as code and tested automatically on every change.
 - An AI operator (Claude Code) that investigates alongside me but cannot change anything.
-- An automated triage loop that gives every new alert case a first look.
+- Automated triage: the same AI takes a first look at every new case (a group of related alerts).
 
-Every exercise ends with a scored report. Before the next exercise, each miss becomes a new detection rule, a new operator rule or a run-sheet fix.
+Every exercise ends with a scored report. Before the next one, I fix what was missed: a new detection rule, a new instruction for the AI, or a better test plan.
 
-*Status, 21 December 2026: four blind exercises run and scored, and automated triage running. Exercise 05, the first frozen validation run, is next.*
+*Status, 21 December 2026: four exercises run and scored, and automated triage running. Exercise 05 is next. For it, I will freeze the rules and the AI's instructions, then use attack techniques the lab has not seen.*
 
 ## At a glance
 
@@ -23,9 +23,9 @@ Every exercise ends with a scored report. Before the next exercise, each miss be
 | **Endpoint** | Windows 11 Pro on KVM/libvirt with UEFI Secure Boot firmware and a virtual TPM; Defender, PowerShell script block logging, Sysmon |
 | **Telemetry** | LimaCharlie EDR: process, network, DNS and full registry events, plus the Defender and PowerShell event logs |
 | **Detections** | Ten custom rules with MITRE ATT&CK v20.1 mappings. Each rule has unit tests, a Sigma version and CI. They run alongside the vendor's managed rule set |
-| **AI operator** | Claude Code through the LimaCharlie MCP server. A read-only platform identity enforces the boundary. Instructions and tool permissions narrow it further |
-| **Automated triage** | A timer finds new or grown alert cases. For each case, it starts a headless, read-only AI triage with hard cost and turn limits. The triage writes a verdict: escalate, known-benign or inconclusive. I close every case. [Design, guardrails and code](./triage/) |
-| **Method** | Blind purple-team exercises scored against a private answer key: alert coverage, AI findings, autonomy by incident-response phase, verdict agreement |
+| **AI operator** | Claude Code, connected to LimaCharlie through its MCP server (the interface that gives an AI access to a tool). It has its own LimaCharlie account with read-only permissions, so LimaCharlie refuses any change. Its instructions and Claude Code's own tool permissions add two more limits |
+| **Automated triage** | A timer checks for cases that are new or have gained alerts. For each one, it starts a read-only AI review that runs unattended, with hard limits on cost and length. The AI writes a verdict: escalate, known-benign or inconclusive. I close every case. [Design, guardrails and code](./triage/) |
+| **Method** | Blind purple-team exercises: I run the attack and the defense, and the AI investigates without seeing the list of attack steps. I score what the alerts caught, what the AI found, how much it did without my help, and whether we reached the same conclusion |
 
 ## How it fits together
 
@@ -50,25 +50,31 @@ flowchart LR
     me -- "new rules and<br/>operator lessons" --> lc
 ```
 
-Both AI paths connect to LimaCharlie with an identity that can read sensors, events, detections, rules and cases, and can do nothing else. Containment, rule changes and case changes stay with me.
+The AI operator and the automated triage both use a LimaCharlie account that can read the evidence, alerts, rules and cases but cannot change them. Only I can disconnect a computer, change a rule or close a case.
 
 ## Results
 
 | | Ex 01 (8 Dec) | Ex 02 (9 Dec) | Ex 03 (15 Dec) | Ex 04 (18 Dec) |
 | --- | --- | --- | --- | --- |
-| Attack steps that raised an alert | 2 of 7 | 5 of 7 | 4 of 7 (4 of 5 meant to) | 6 of 7 (all 6 meant to) |
-| Attack steps the AI operator found | 5 of 7 | 6 of 7 | 7 of 7 | 7 of 7 |
-| Operator's verdict matched mine | No (it correctly left authorization open) | Yes | Yes | Yes |
+| Attack steps that raised an alert | 2 of 7 | 5 of 7 | 4 of 7 (5 had a rule meant to catch them) | 6 of 7 (all 6 that had a rule meant to catch them) |
+| Attack steps the AI found | 5 of 7 | 6 of 7 | 7 of 7 | 7 of 7 |
+| The AI's conclusion matched mine | No (it could not tell whether the activity was authorized, because the data it needed was not collected) | Yes | Yes | Yes |
 
-These are development runs, not a validation: each exercise tested what the previous one missed. Before you quote the numbers, read [what the numbers do and don't show](#what-the-numbers-do-and-dont-show).
+I improved the lab after each exercise and designed the next one around what was missed, so these scores show progress, not proof. Before you quote the numbers, read [what the numbers do and don't show](#what-the-numbers-do-and-dont-show).
 
 ## Three findings
 
-**The "read-only" AI was not read-only, and a planned test found this.** I approved one isolation call, and I expected the platform to reject it. But the call isolated the host, because the operator's API key came from my owner account. The only control that worked was the model's instructions, and instructions are not access control. I rebuilt the identity and put the key in the OS keyring, behind a helper that issues short-lived tokens. I also wrote a [permission check](./scripts/lc-operator-check). The platform rejected the retest with `401 missing permission sensor.task`. ([Incident write-up](./RUNBOOK.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
+**My "read-only" AI was able to cut a computer off the network.** The AI had instructions never to change anything, and it refused when I asked it to isolate the endpoint (disconnect it from the network). To check that there was a second barrier, I then approved one isolation request myself and expected LimaCharlie to block it. It didn't, and the endpoint went offline. The cause was my mistake: I had created the AI's API key under my own owner account, so it had full permissions. Until then, only the AI's instructions had stood in the way.
 
-**An exclusion that was removed after 318 ms left no Defender event, but a second rule caught it.** Defender logs event 5007 about half a second after an exclusion changes, so a faster add-and-remove leaves no record. I had built three exclusion rules on independent sources (the event log, the registry and PowerShell script blocks), and the registry rule fired. Later, a calibration session measured the threshold: 548 ms was logged, 420 ms was not. ([Rules](./detections/))
+I gave the AI its own LimaCharlie account with read-only permissions. I moved its key into the operating system's protected key storage, and I wrote a [script that checks its permissions](./scripts/lc-operator-check). When I repeated the test, LimaCharlie refused the request with `401 missing permission sensor.task`. The lesson: instructions tell an AI what it should do, but only permissions limit what it can do. ([Incident write-up](./RUNBOOK.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
 
-**The AI noticed that its evidence had gone quiet, and it found the cause.** In exercise 04, a Defender exclusion raised no 5007 alert. The operator saw that no Defender events had arrived since a Defender platform update three minutes earlier. It called the cause unknown and asked for the endpoint's own log. A comparison of record numbers showed that, at the second of the update, the sensor started to hold back that one channel. It delivered the held records hours later. The result was a new baseline, a health-check rule and a new operator rule for a log that goes quiet. ([The operator's report](./investigations/2026-12-18-exercise-04-investigation.md))
+**One of my alerts missed an attack step that lasted a third of a second. Another caught it.** Attackers sometimes add an "exclusion" to Microsoft Defender, the antivirus built into Windows. It tells Defender to ignore a folder, so they can hide files there. In exercise 02, my script added an exclusion and removed it 318 milliseconds later. Defender takes about half a second to log a change like this (as event 5007), so it logged nothing, and the alert that reads Defender's log saw nothing.
+
+I had written three rules for this technique, each using a different source of evidence: Defender's log, the Windows registry (where the setting is stored) and PowerShell's record of the commands that ran. The registry rule caught it. Later, I measured the timing: a change that lasted 548 ms was logged, and one that lasted 420 ms was not. The lesson: don't rely on one source of evidence for an important alert. ([Rules](./detections/))
+
+**An alert didn't fire, and the AI spotted that evidence was missing.** In exercise 04, I added a Defender exclusion that should have raised an alert from Defender's log, and that alert never came. The AI noticed that no Defender logs at all had arrived since Defender updated itself three minutes earlier, while other logs kept arriving. It said that it did not know the cause, and it asked for the endpoint's own copy of the log.
+
+That copy showed that Defender had recorded everything. Every log record has a number, and comparing the numbers showed that the records stopped arriving during the update. The LimaCharlie software on the endpoint was holding them back, with no warning, and delivered them about 3.5 hours later, after a reboot. I then made three fixes: a new starting image with Defender already updated, a rule that tells me when such an update happens, and an instruction for the AI to compare record numbers when a log goes silent. The lesson: no alert can mean no attack, or it can mean no data. ([The AI's report](./investigations/2026-12-18-exercise-04-investigation.md))
 
 ## Start here
 
