@@ -13,7 +13,7 @@ I built and run a small virtual SOC on a Linux laptop. It has these parts:
 - **A monitored Windows 11 endpoint** on KVM/libvirt. It is on a segmented network that reaches the internet only through a VPN with a kill switch. Scripted baselines make sure that every exercise starts from a known state.
 - **LimaCharlie EDR.** It collects process, network, DNS and registry events, plus the Defender and PowerShell event logs with script block logging.
 - **Ten custom detection rules** with MITRE ATT&CK mappings. I keep them as [detection-as-code](./detections/) with unit tests and Sigma versions for Splunk and Elastic, and CI checks them on every change.
-- **An AI operator** (Claude Code with the LimaCharlie MCP server). It investigates and recommends, but it cannot act. Three independent guardrail layers enforce this limit, and a live test proves it.
+- **An AI operator** (Claude Code with the LimaCharlie MCP server). It investigates and recommends, but it cannot act. Written rules guide its behavior. Claude Code tool permissions and a read-only LimaCharlie identity enforce the limits, and a live test verified the LimaCharlie limit.
 - **Automated first-pass triage.** A systemd timer sends every new or grown alert case to a headless, read-only AI triage with hard turn and cost limits. The triage returns escalate, known-benign or inconclusive. I close every case.
 - **Blind purple-team exercises.** I run an attack sequence from a private answer key, and the operator investigates what it can see. Then I score the run.
 
@@ -51,7 +51,7 @@ Exercise 04 confirmed both fixes. The policy restore raised an alert, the sub-se
 
 ## Six findings I'd talk about in an interview
 
-**1. The "read-only" AI was not read-only, and the test caught it.** In a planned boundary test, I approved one isolation call by the operator and expected LimaCharlie to reject it. Instead, LimaCharlie isolated the host. Root cause: the operator's API key came from my owner account, so it carried owner permissions. The only control that worked was the model's own instructions, and instructions are not access control. I rebuilt the identity and kept the key in the OS keyring, out of the AI's reach. I also wrote [`lc-operator-check`](./scripts/lc-operator-check) to verify the permissions. LimaCharlie rejected the retest with `401 missing permission sensor.task`. ([Write-up](./RUNBOOK.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
+**1. The "read-only" AI was not read-only, and the test caught it.** In a planned boundary test, the operator first refused to isolate the host, as its rules require. Then I approved one isolation call and expected LimaCharlie to reject it. Instead, LimaCharlie isolated the host. Root cause: the operator's API key came from my owner account, so it carried owner permissions. The only control that worked was the model's own instructions, and instructions are not access control. I rebuilt the identity and kept the key in the OS keyring, out of the AI's reach. I also wrote [`lc-operator-check`](./scripts/lc-operator-check) to flag known unsafe permissions before a session. LimaCharlie rejected the retest with `401 missing permission sensor.task`. ([Write-up](./RUNBOOK.md#incident-the-read-only-ai-operator-isolated-the-endpoint))
 
 **2. Overlapping detections caught a 318 ms evasion.** In exercise 02, a script added a Defender exclusion and removed it 318 ms later. Defender wrote no event 5007, so the event-log rule had nothing to match, but the registry rule still fired. I had built three exclusion rules on three independent sources (event log, registry and PowerShell script blocks), because nothing at all recorded the exclusion in exercise 01. ([Rules](./detections/))
 
@@ -80,7 +80,7 @@ Exercise 04 confirmed both fixes. The policy restore raised an alert, the sub-se
 | [Detection rules](./detections/) | Ten LimaCharlie rules with ATT&CK mapping, false positives, known gaps and unit tests; Sigma versions converted to Splunk SPL and Elastic ES\|QL |
 | [Build runbook](./RUNBOOK.md) | Architecture, network isolation, fifteen problems diagnosed and fixed, operations |
 | [Automated triage](./triage/) | Scheduled, headless, read-only first-pass triage: runner, prompt, permission profile, guardrails |
-| [Scripts](./scripts/) | Baseline and restore, safe shutdown, keyring-based MCP authentication, permission check |
+| [Scripts](./scripts/) | Baseline and restore, safe shutdown, keyring-based MCP authentication, check for unsafe permissions |
 
 ## What's next
 
@@ -89,4 +89,4 @@ Exercise 04 confirmed both fixes. The policy restore raised an alert, the sub-se
 - **A degraded-evidence test:** I will remove a telemetry source on purpose and check that the operator answers "inconclusive" instead of guessing.
 - **A Linux endpoint** and cross-platform rules.
 
-*Tools: LimaCharlie EDR, Sysmon, Windows event logs, PowerShell, Claude Code with MCP, Sigma, pySigma, MITRE ATT&CK, Atomic Red Team, KVM/QEMU/libvirt, Btrfs, nftables/UFW, Bash, Python, GitHub Actions.*
+*Tools: LimaCharlie EDR, Sysmon (installed, not yet collected), Windows event logs, PowerShell, Claude Code with MCP, Sigma, pySigma, MITRE ATT&CK, Atomic Red Team, KVM/QEMU/libvirt, Btrfs, nftables/UFW, Bash, Python, GitHub Actions.*

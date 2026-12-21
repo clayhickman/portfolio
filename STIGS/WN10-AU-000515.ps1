@@ -4,25 +4,18 @@
 
 .NOTES
     Author          : Clay Hickman
-    LinkedIn        : linkedin.com/in/clay-h-980ba5262
     GitHub          : github.com/clayhickman
     Date Created    : 2025-02-26
-    Last Modified   : 2025-02-26
-    Version         : 1.0
+    Last Modified   : 2026-12-21
+    Version         : 1.1
     CVEs            : N/A
     Plugin IDs      : N/A
     STIG-ID         : WN10-AU-000515
 
-.TESTED ON
-    Date(s) Tested  : 
-    Tested By       : 
-    Systems Tested  : 
-    PowerShell Ver. : 
+.EXAMPLE
+    PS C:\> .\WN10-AU-000515.ps1
 
-.USAGE
-    Put any usage instructions here.
-    Example syntax:
-    PS C:\> .\STIG-ID-WN10-AU-000515.ps1 
+    Run from an elevated PowerShell session.
 #>
 
 # Define the log file path
@@ -43,9 +36,12 @@ function Set-ApplicationLogPermissions {
         "BUILTIN\Administrators"
     )
 
-    # Remove all current permissions
-    $Acl.Access | ForEach-Object {
-        $Acl.RemoveAccessRule($_)
+    # Stop inheritance and discard inherited permissions. RemoveAccessRule cannot remove them.
+    $Acl.SetAccessRuleProtection($true, $false)
+
+    # Remove all remaining permissions
+    $Acl.Access | Where-Object { -not $_.IsInherited } | ForEach-Object {
+        $Acl.RemoveAccessRule($_) | Out-Null
     }
 
     # Grant Full Control to required accounts

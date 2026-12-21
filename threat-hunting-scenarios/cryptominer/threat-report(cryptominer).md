@@ -5,19 +5,31 @@
 
 ---
 
-## Platforms and Languages Leveraged
+## Executive Summary
+
+This authorized cyber-range investigation examined simulated cryptomining behavior on a Windows endpoint.
+
+Using KQL, I correlated file, process, network and registry telemetry to identify executable activity, persistence configuration and attempted removal of event-log evidence.
+
+The investigation identified a renamed test executable, a registry-based persistence mechanism and network activity directed toward a configured private-network destination.
+
+The test program did not perform actual cryptocurrency mining. The findings demonstrate investigation of mining-like telemetry rather than confirmation of a cryptomining compromise.
+
+---
+
+## Environment and Tools
 - Windows 10 Virtual Machines (Microsoft Azure)
 - EDR Platform: Microsoft Defender for Endpoint
 - Kusto Query Language (KQL)
 
 ---
 
-## Scenario:
+## Scenario
 The exercise scenario begins with a reported spike in CPU and memory usage on a Windows 10 Azure endpoint. The investigative objective is to examine mining-like files, processes, persistence and network activity. The report does not include independent resource-utilization measurements.
 
 ---
 
-## High-Level Cryptominer IoC Discovery Plan:
+## Investigation Plan
 1. Check **DeviceFileEvents** for cryptominer related files (or suspicious renames) and any stealthy utilities (e.g., `bitsadmin.exe`).
 2. Check **DeviceProcessEvents** for cryptominer execution or processes configuring persistence (e.g., `schtasks.exe`).
 3. Check **DeviceNetworkEvents** for connections to known mining pools or suspicious outbound ports.
@@ -25,11 +37,11 @@ The exercise scenario begins with a reported spike in CPU and memory usage on a 
 
 ---
 
-## Steps Taken
+## Investigation Findings
 
 ### 1. Searched the `DeviceFileEvents` table for downloaded files
 
-Searched for any instances of cryptomining related files being downloaded onto the `cmh-cyber-vm` device and discovered that at `2025-03-09T17:34:20.1108818Z`, the user `cmh-cyber` had initiated the download of `fake-miner.exe` to `C:\Users\cmh-cyber\AppData\Local\Temp`. At `2025-03-09T17:41:05.7333922Z`, there's evidence that the `fake-miner.exe` file had been renamed to `systemupdate.exe` consistent with possible filename-based masquerading.
+Searched for any instances of cryptomining related files being downloaded onto the `cmh-cyber-vm` device and discovered that at `2025-03-09T17:34:20.1108818Z`, the user `cmh-cyber` had initiated the download of `fake-miner.exe` to `C:\Users\cmh-cyber\AppData\Local\Temp`. At `2025-03-09T17:41:05.7333922Z`, file telemetry records the rename of `fake-miner.exe` to `systemupdate.exe`, consistent with possible filename-based masquerading.
 
 **Queries used to locate event:**
 
@@ -58,7 +70,7 @@ DeviceFileEvents
 
 ### 2. Searched the `DeviceProcessEvents` table for cryptomining activity
 
-Digging further into the `DeviceProcessEvents` table, the first thing that's observed is that the user `cmh-cyber` utilized `bitsadmin.exe` as a download method. This does not establish that a security restriction was bypassed. At `2025-03-09T19:27:55.2679055Z`, the user `cmh-cyber` had initiated the test executable by starting the `systemupdate.exe` process. The user `cmh-cyber` then issued a scheduled-task command consistent with logon persistence. Successful task registration and subsequent execution require separate confirmation.
+Process telemetry shows that the user `cmh-cyber` ran `bitsadmin.exe` to download the file. This does not establish that a security restriction was bypassed. At `2025-03-09T19:27:55.2679055Z`, the user `cmh-cyber` had initiated the test executable by starting the `systemupdate.exe` process. The user `cmh-cyber` then issued a scheduled-task command consistent with logon persistence. Successful task registration and subsequent execution require separate confirmation.
 
 **Queries used to locate events:**
 
@@ -104,7 +116,7 @@ DeviceNetworkEvents
 
 ### 4. Searched the `DeviceRegistryEvents` to check if the cryptominer had created a registry Run key or similar.
 
-The detection of a registry modification event (persistence via the Run or RunOnce registry keys) was detected on the device `cmh-cyber-vm` at `2025-03-10T02:11:27.0935942Z`, where the `FakeMiner` registry value was recorded under `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`. The registry value persistence mechanism points to the executable `systemupdate.exe`.
+Registry telemetry recorded a modification on the device `cmh-cyber-vm` at `2025-03-10T02:11:27.0935942Z`. The `FakeMiner` registry value was recorded under `HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`. The registry value persistence mechanism points to the executable `systemupdate.exe`.
 
 **Query used to locate event:**
 
