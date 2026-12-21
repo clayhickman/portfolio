@@ -1,7 +1,7 @@
 # Threat Hunt Report (Unauthorized Cryptominer Usage)
 **Simulated cryptominer behavior | Microsoft Defender for Endpoint**
 
-> Scope: authorized cyber-range exercise. The [test program source](./fake-miner.c) explicitly states that no actual mining occurs. This report documents mining-like telemetry rather than an actual cryptomining compromise. Original screenshots and event records have not been independently inspected during this editorial revision.
+> Scope: authorized cyber-range exercise. The [test program source](./fake-miner.c) explicitly states that no actual mining occurs. This report documents mining-like telemetry rather than an actual cryptomining compromise.
 
 ---
 
@@ -204,10 +204,6 @@ Recommended follow-up: verify task registration and removal, validate the regist
 - **Author Name**: Clay Hickman  
 - **Author Contact**: [LinkedIn](https://www.linkedin.com/in/clay-hickman)  
 - **Date**: March 09, 2025 (original report date; recorded events extend into March 10 UTC)
-
-## Review status
-
-Original laboratory telemetry has not been independently validated during this editorial revision.
 
 ---
 

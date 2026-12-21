@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""lc-triage-run: headless first-pass triage of LimaCharlie cases by the AI operator.
+
+Usage:
+  lc-triage-run            one timer tick: pre-flight, gate, triage new or grown cases
+  lc-triage-run init       record the cases that exist now as already seen (no triage)
+  lc-triage-run probe      print list_cases' input schema and the shape of its output
+                           (key names and types only, no values)
+  lc-triage-run --case N   triage case N now, outside the gate (backtest or re-run)
+
+Guardrails (see README.md in this folder):
+  - Stops if triage/PAUSE exists.
+  - Stops unless lc-operator-check reports READ-ONLY (exit 0).
+  - Claude runs with no built-in tools (--tools ""), only the LimaCharlie read tools
+    allowed in settings.triage.json, --permission-mode dontAsk, a turn and budget cap,
+    and no session persistence. It returns its note as structured output; this script
+    writes the files.
+  - Never prints or stores the credential, the token or the organization ID.
+
+Environment:
+  LC_OID            organization ID, used only by the gate's list_cases call (required
+                    for ticks, init and probe). Keep it in an EnvironmentFile, not here.
+  LC_TRIAGE_MODEL   model alias for triage (default: sonnet)
+  CLAUDE_BIN        path to claude (default: found on PATH)
+"""
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent            # .../operator/triage
+OPERATOR = HERE.parent                            # .../operator
+LAB = Path(os.path.expanduser("~/agentic-secops-lab"))
+HELPER = LAB / "bin" / "lc-mcp-headers"
+CHECK = LAB / "bin" / "lc-operator-check"
+MCP_URL = "https://mcp.limacharlie.io/mcp"
+
+PAUSE = HERE / "PAUSE"
+STATE = HERE / "state.json"
+LEDGER = HERE / "ledger.jsonl"
+OUT = HERE / "out"
+RUNS = HERE / "runs"
+LOCK = HERE / ".lock"
+
+SETTLE_SECONDS = 300        # a case's detection count must be stable this long (indexing lag)
+MAX_CASES_PER_RUN = 3
+MAX_CLAUDE_RUNS_PER_DAY = 40
+MAX_ATTEMPTS = 3            # failed triage attempts per case revision before giving up
+MAX_TURNS = "40"
+MAX_BUDGET_USD = "1.00"
+CLAUDE_TIMEOUT = 13 * 60    # the systemd unit allows 15 minutes for the whole tick
+RUN_RETENTION_DAYS = 30
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def iso(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def log(msg):
+    print(f"{iso(now())} lc-triage: {msg}", flush=True)
+
+
+def notify(title, body=""):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "lc-triage", title, body],
+                       capture_output=True, timeout=10)
+
+
+# ---------- LimaCharlie MCP (gate only) ----------
+
+class MCP:
+    def __init__(self):
+        out = subprocess.run([str(HELPER)], capture_output=True, text=True, timeout=20)
+        if out.returncode != 0:
+            raise SystemExit(f"helper failed: {out.stderr.strip()}")
+        self.auth = json.loads(out.stdout)["Authorization"]
+        self.session = None
+        _, self.session, _ = self._post({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                       "clientInfo": {"name": "lc-triage-run", "version": "1"}}})
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def _post(self, payload):
+        headers = {"Authorization": self.auth, "Content-Type": "application/json",
+                   "Accept": "application/json, text/event-stream"}
+        if self.session:
+            headers["Mcp-Session-Id"] = self.session
+        req = urllib.request.Request(MCP_URL, data=json.dumps(payload).encode(),
+                                     headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, r.headers.get("Mcp-Session-Id"), r.read().decode(errors="replace")
+        except urllib.error.HTTPError as e:
+            return e.code, None, e.read().decode(errors="replace")
+
+    @staticmethod
+    def _parse(body):
+        for line in body.splitlines():
+            if line.startswith("data:"):
+                body = line[5:].strip()
+                break
+        return json.loads(body)
+
+    def tools(self):
+        if not hasattr(self, "_tools"):
+            _, _, body = self._post({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            self._tools = self._parse(body).get("result", {}).get("tools", [])
+        return self._tools
+
+    def tool_schema(self, name):
+        for t in self.tools():
+            if t.get("name") == name:
+                return t.get("inputSchema", {})
+        raise SystemExit(f"tool {name} not offered by the MCP server")
+
+    def call(self, name, args):
+        status, _, body = self._post({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}})
+        msg = self._parse(body)
+        if status != 200 or "error" in msg or msg.get("result", {}).get("isError"):
+            # Do not echo the body: it can contain the org ID.
+            raise SystemExit(f"{name} failed (HTTP {status})")
+        parts = []
+        for item in msg["result"].get("content", []):
+            text = item.get("text", "") if isinstance(item, dict) else ""
+            try:
+                parts.append(json.loads(text))
+            except json.JSONDecodeError:
+                parts.append(text)
+        return parts
+
+
+def list_cases_args(schema, oid, page_token=None):
+    props = schema.get("properties", {})
+    args = {}
+    if "oid" in props:
+        args["oid"] = oid
+    if "page_size" in props:
+        args["page_size"] = 200
+    if "sort" in props:
+        args["sort"] = "case_number"
+    if "order" in props:
+        args["order"] = "desc"
+    if page_token and "page_token" in props:
+        args["page_token"] = page_token
+    return args
+
+
+def next_page_token(parts):
+    for p in parts:
+        if isinstance(p, dict):
+            tok = p.get("next_page_token") or (p.get("result") or {}).get("next_page_token")
+            if tok:
+                return tok
+    return None
+
+
+NUM_KEYS = ("case_number", "number", "case_num", "case_id", "id")
+COUNT_KEYS = ("detection_count", "detections_count", "num_detections", "detection_total")
+
+
+def _case_from(d):
+    num = None
+    for k in NUM_KEYS:
+        v = d.get(k)
+        if isinstance(v, int) or (isinstance(v, str) and v.isdigit()):
+            num = int(v)
+            break
+    if num is None:
+        return None
+    for k in COUNT_KEYS:
+        v = d.get(k)
+        if isinstance(v, int):
+            return num, v
+    for k in ("detections", "detection_ids"):
+        if isinstance(d.get(k), list):
+            return num, len(d[k])
+    return None
+
+
+CASE_INFO = {}   # case number -> list_cases record, filled by fetch_cases()
+LC_TOOLS = []    # tool names the LimaCharlie MCP server offers, filled by fetch_cases()
+
+
+def find_cases(obj, out):
+    if isinstance(obj, list):
+        found = []
+        for x in obj:
+            c = _case_from(x) if isinstance(x, dict) else None
+            if c:
+                found.append(c)
+                CASE_INFO[c[0]] = x
+        if found:
+            out.extend(found)
+            return
+        for x in obj:
+            find_cases(x, out)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            find_cases(v, out)
+
+
+UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def shape(obj, depth=0):
+    """Key names and value types only, never values. Keys that are IDs are masked."""
+    if depth > 6:
+        return "..."
+    if isinstance(obj, dict):
+        return {UUID_RE.sub("<id>", k): shape(v, depth + 1) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [shape(obj[0], depth + 1)] if obj else []
+    return type(obj).__name__
+
+
+def fetch_cases():
+    oid = os.environ.get("LC_OID", "").strip()
+    if not oid:
+        raise SystemExit("LC_OID is not set (put it in the EnvironmentFile)")
+    mcp = MCP()
+    schema = mcp.tool_schema("list_cases")
+    cases, token, all_parts = [], None, []
+    for _ in range(20):                       # at most 20 pages of 200 cases
+        parts = mcp.call("list_cases", list_cases_args(schema, oid, token))
+        all_parts.extend(parts)
+        find_cases(parts, cases)
+        token = next_page_token(parts)
+        if not token:
+            break
+    else:
+        log("list_cases: stopped after 20 pages")
+    if not cases and any(p for p in all_parts):
+        raise SystemExit("could not read case numbers and detection counts from list_cases; "
+                         "run `lc-triage-run probe` and adjust NUM_KEYS/COUNT_KEYS")
+    LC_TOOLS[:] = [t["name"] for t in mcp.tools() if t.get("name")]
+    return dict(cases)
+
+
+def hidden_tools():
+    """Every LimaCharlie MCP tool not on the triage allow list, so Claude never sees them.
+
+    This shrinks the prompt (the server offers hundreds of tools) and keeps write tools
+    out of the model's context entirely; dontAsk and LimaCharlie permissions still apply.
+    """
+    allow = set(json.loads((HERE / "settings.triage.json").read_text())["permissions"]["allow"])
+    return [f"mcp__limacharlie__{n}" for n in LC_TOOLS if f"mcp__limacharlie__{n}" not in allow]
+
+
+def case_context(case):
+    info = CASE_INFO.get(case)
+    if not info:
+        return "Case window: not available from list_cases; read it from get_case.\n"
+    lines = [f"Case record from list_cases (runner, before your run): detection_count "
+             f"{info.get('detection_count')}, detection categories {info.get('detection_cats')}, "
+             f"status {info.get('status')}, severity {info.get('severity')}."]
+    t0, t1 = parse_time(info.get("created_at")), parse_time(info.get("last_updated_at"))
+    if t0 and t1:
+        lo, hi = t0 - dt.timedelta(minutes=60), t1 + dt.timedelta(minutes=5)
+        fmt = "%Y-%m-%d %H:%M:%S"
+        lines.append(
+            f"Case created {iso(t0)}, last updated {iso(t1)}. Search window for this case "
+            f"(60 min before creation to 5 min after the last update): LCQL time range "
+            f"`{lo.strftime(fmt)} to {hi.strftime(fmt)}`; as epoch seconds start {int(lo.timestamp())} "
+            f"end {int(hi.timestamp())}. Use these values; do not compute epochs yourself.")
+    if info.get("sids"):
+        lines.append(f"Sensor IDs in the case: {', '.join(info['sids'])}.")
+    return "\n".join(lines) + "\n"
+
+
+
+# ---------- state ----------
+
+def load_state():
+    if STATE.exists():
+        return json.loads(STATE.read_text())
+    return None
+
+
+def save_state(state):
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=1, sort_keys=True))
+    os.chmod(tmp, 0o600)
+    tmp.replace(STATE)
+
+
+def claude_runs_today(state):
+    return state.setdefault("runs_per_day", {}).get(now().strftime("%Y-%m-%d"), 0)
+
+
+def count_claude_run(state):
+    day = now().strftime("%Y-%m-%d")
+    per = state.setdefault("runs_per_day", {})
+    per[day] = per.get(day, 0) + 1
+    for d in list(per):
+        if d < (now() - dt.timedelta(days=7)).strftime("%Y-%m-%d"):
+            del per[d]
+
+
+# ---------- triage ----------
+
+def parse_time(s):
+    try:
+        return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+    except (AttributeError, ValueError):
+        return None
+
+
+def run_claude(case, revision, mode):
+    claude = os.environ.get("CLAUDE_BIN") or shutil.which("claude")
+    if not claude:
+        raise SystemExit("claude not found on PATH")
+    prompt = (HERE / "TRIAGE.md").read_text() + (
+        f"\n\n---\n\nCase to triage: LimaCharlie case {case} in organization "
+        f"`agentic-secops-lab`. This is revision {revision} ({mode} run). "
+        f"Current UTC time: {iso(now())}.\n" + case_context(case))
+    schema = (HERE / "result.schema.json").read_text()
+    cmd = [claude, "-p", prompt,
+           "--model", os.environ.get("LC_TRIAGE_MODEL", "sonnet"),
+           "--permission-mode", "dontAsk",
+           "--setting-sources", "project",
+           "--settings", str(HERE / "settings.triage.json"),
+           "--strict-mcp-config", "--mcp-config", str(OPERATOR / ".mcp.json"),
+           "--tools", "",
+           "--json-schema", schema,
+           "--max-turns", MAX_TURNS,
+           "--max-budget-usd", MAX_BUDGET_USD,
+           "--no-session-persistence",
+           "--output-format", "stream-json", "--verbose"]
+    hidden = hidden_tools()
+    if hidden:
+        cmd += ["--disallowedTools", *hidden]
+    else:
+        log("warning: LimaCharlie tool list unavailable; all its tools stay visible (still denied)")
+    RUNS.mkdir(mode=0o700, exist_ok=True)
+    transcript = RUNS / f"{now().strftime('%Y%m%dT%H%M%SZ')}-case{case}-r{revision}.jsonl"
+    with open(transcript, "w") as fh:
+        os.chmod(transcript, 0o600)
+        try:
+            proc = subprocess.run(cmd, cwd=OPERATOR, stdout=fh, stderr=subprocess.STDOUT,
+                                  text=True, timeout=CLAUDE_TIMEOUT)
+            rc = proc.returncode
+        except subprocess.TimeoutExpired:
+            rc = "timeout"
+    result = None
+    for line in transcript.read_text(errors="replace").splitlines():
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(msg, dict) and msg.get("type") == "result":
+            result = msg
+    return rc, result, transcript
+
+
+def triage(case, revision, mode, t_pickup):
+    rc, res, transcript = run_claude(case, revision, mode)
+    t_done = now()
+    entry = {"case": case, "revision": revision, "mode": mode,
+             "t_pickup": iso(t_pickup), "t_triaged": iso(t_done),
+             "triage_duration_s": round((t_done - t_pickup).total_seconds(), 1),
+             "exit": rc, "transcript": transcript.name}
+    out = None
+    if res:
+        entry.update({"subtype": res.get("subtype"), "is_error": res.get("is_error"),
+                      "num_turns": res.get("num_turns"),
+                      "cost_usd_estimate": res.get("total_cost_usd"),
+                      "claude_duration_ms": res.get("duration_ms")})
+        out = res.get("structured_output")
+        if out is None and isinstance(res.get("result"), str):
+            try:
+                out = json.loads(res["result"])
+            except json.JSONDecodeError:
+                out = None
+    if not isinstance(out, dict) or out.get("case_number") != case:
+        entry["status"] = "error"
+        entry["error"] = "no valid structured result" if not isinstance(out, dict) else "case number mismatch"
+        append_ledger(entry)
+        notify(f"Triage failed: case {case}", entry["error"])
+        log(f"case {case} r{revision}: {entry['error']} (see runs/{transcript.name})")
+        return False
+
+    verdict = out["verdict"]
+    if verdict == "known-benign" and not out.get("known_benign_entry"):
+        entry["verdict_check"] = "known-benign without a named entry; recorded as escalate"
+        verdict = "escalate"
+    t_first = parse_time(out.get("first_detection_time"))
+    t_last = parse_time(out.get("last_detection_time"))
+    entry.update({
+        "status": "ok", "verdict": verdict, "confidence": out["confidence"],
+        "priority": out["priority"], "detections": len(out.get("detection_ids", [])),
+        "related_outside_case": len(out.get("related_outside_case", []) or []),
+        "queries_run": out.get("queries_run"),
+        "t_detect_first": out.get("first_detection_time"),
+        "t_detect_last": out.get("last_detection_time"),
+        "ttt_s": round((t_done - t_first).total_seconds(), 1) if t_first else None,
+        "ttt_newest_s": round((t_done - t_last).total_seconds(), 1) if t_last else None,
+        "pickup_delay_s": round((t_pickup - t_first).total_seconds(), 1) if t_first else None,
+    })
+    day_dir = OUT / t_done.strftime("%Y-%m-%d")
+    day_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+    note = day_dir / f"case-{case}-r{revision}.md"
+    header = (f"<!-- lc-triage-run {mode} run, finished {iso(t_done)}, "
+              f"verdict recorded: {verdict} -->\n\n")
+    note.write_text(header + out["note_markdown"].rstrip() + "\n")
+    os.chmod(note, 0o600)
+    entry["note"] = str(note.relative_to(HERE))
+    append_ledger(entry)
+    if verdict != "known-benign":
+        notify(f"Case {case}: {verdict} {out['priority']}", f"triage/{entry['note']}")
+    log(f"case {case} r{revision}: {verdict} {out['priority']} "
+        f"({entry['num_turns']} turns, TTT {entry['ttt_s']} s)")
+    return True
+
+
+def append_ledger(entry):
+    new = not LEDGER.exists()
+    with open(LEDGER, "a") as fh:
+        fh.write(json.dumps(entry, sort_keys=True) + "\n")
+    if new:
+        os.chmod(LEDGER, 0o600)
+
+
+def prune_runs():
+    cutoff = time.time() - RUN_RETENTION_DAYS * 86400
+    if RUNS.exists():
+        for f in RUNS.glob("*.jsonl"):
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+
+
+# ---------- commands ----------
+
+def preflight():
+    if PAUSE.exists():
+        log("PAUSE file present; not running")
+        sys.exit(0)
+    r = subprocess.run([str(CHECK)], capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        notify("Triage stopped", "lc-operator-check did not report READ-ONLY")
+        # Print only the verdict lines; the permission list is not needed here.
+        lines = [l for l in r.stdout.splitlines() if l.startswith(("UNSAFE", "ERROR", "  - "))]
+        log("lc-operator-check failed (exit %s): %s" % (r.returncode, "; ".join(lines)[:500]))
+        sys.exit(3)
+
+
+def cmd_tick():
+    preflight()
+    state = load_state()
+    if not state or not state.get("initialised"):
+        log("not initialised; run `lc-triage-run init` first")
+        sys.exit(4)
+    cases = fetch_cases()
+    t = now()
+    known = state.setdefault("cases", {})
+    for num, count in cases.items():
+        e = known.setdefault(str(num), {"count": count, "seen_since": iso(t),
+                                        "triaged_count": 0, "revision": 0, "attempts": 0})
+        if count != e["count"]:
+            e.update(count=count, seen_since=iso(t), attempts=0)
+    due = sorted(
+        (int(n) for n, e in known.items()
+         if e["count"] > e["triaged_count"] and e["attempts"] < MAX_ATTEMPTS
+         and (t - parse_time(e["seen_since"])).total_seconds() >= SETTLE_SECONDS))
+    save_state(state)
+    if not due:
+        log(f"{len(cases)} cases, nothing due")
+        return
+    for num in due[:MAX_CASES_PER_RUN]:
+        if claude_runs_today(state) >= MAX_CLAUDE_RUNS_PER_DAY:
+            log("daily run cap reached")
+            notify("Triage paused for today", "daily run cap reached")
+            break
+        e = known[str(num)]
+        count_claude_run(state)
+        e["attempts"] += 1
+        save_state(state)
+        if triage(num, e["revision"] + 1, "live", now()):
+            e["revision"] += 1
+            e["triaged_count"] = e["count"]
+            e["attempts"] = 0
+        save_state(state)
+    prune_runs()
+
+
+def cmd_init():
+    preflight()
+    state = load_state() or {}
+    if state.get("initialised"):
+        raise SystemExit("already initialised; delete state.json yourself to start over")
+    cases = fetch_cases()
+    t = iso(now())
+    state.update(initialised=True, cases={
+        str(n): {"count": c, "seen_since": t, "triaged_count": c, "revision": 0, "attempts": 0}
+        for n, c in cases.items()})
+    state.setdefault("runs_per_day", {})
+    save_state(state)
+    log(f"initialised with {len(cases)} existing cases marked as seen")
+
+
+def cmd_probe():
+    oid = os.environ.get("LC_OID", "").strip()
+    if not oid:
+        raise SystemExit("LC_OID is not set")
+    mcp = MCP()
+    schema = mcp.tool_schema("list_cases")
+    print("list_cases input schema:")
+    print(json.dumps(schema, indent=1))
+    parts = mcp.call("list_cases", list_cases_args(schema, oid))
+    print("list_cases output shape (types only):")
+    print(json.dumps(shape(parts), indent=1))
+    cases = []
+    find_cases(parts, cases)
+    print(f"cases parsed: {len(cases)}")
+
+
+def cmd_case(num):
+    preflight()
+    state = load_state() or {"cases": {}, "runs_per_day": {}}
+    if claude_runs_today(state) >= MAX_CLAUDE_RUNS_PER_DAY:
+        raise SystemExit("daily run cap reached")
+    count_claude_run(state)
+    save_state(state)
+    fetch_cases()                              # case window and tool list for the prompt
+    triage(num, f"manual-{now().strftime('%H%M%S')}", "manual", now())
+
+
+def main():
+    args = sys.argv[1:]
+    LOCK.touch(mode=0o600, exist_ok=True)
+    with open(LOCK) as lk:
+        try:
+            fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("another run is in progress")
+            return
+        if not args:
+            cmd_tick()
+        elif args == ["init"]:
+            cmd_init()
+        elif args == ["probe"]:
+            cmd_probe()
+        elif len(args) == 2 and args[0] == "--case" and args[1].isdigit():
+            cmd_case(int(args[1]))
+        else:
+            print(__doc__)
+            sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

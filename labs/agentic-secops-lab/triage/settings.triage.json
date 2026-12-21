@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "mcp__limacharlie__list_cases",
+      "mcp__limacharlie__get_case",
+      "mcp__limacharlie__get_detection",
+      "mcp__limacharlie__get_historic_detections",
+      "mcp__limacharlie__get_event_by_atom",
+      "mcp__limacharlie__get_atom_children",
+      "mcp__limacharlie__get_historic_events",
+      "mcp__limacharlie__run_lcql_query_free",
+      "mcp__limacharlie__get_time_when_sensor_has_data",
+      "mcp__limacharlie__list_sensors",
+      "mcp__limacharlie__get_dr_general_rule",
+      "mcp__limacharlie__get_org_oid_by_name"
+    ],
+    "deny": [
+      "Write",
+      "Edit",
+      "NotebookEdit",
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "Agent",
+      "Read(~/agentic-secops-lab/exercises/**)",
+      "Read(~/agentic-secops-lab/bin/**)",
+      "Read(./triage/runs/**)"
+    ]
+  },
+  "autoMemoryEnabled": false
+}

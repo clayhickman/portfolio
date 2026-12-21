@@ -1,7 +1,7 @@
 # Threat Hunt Report (Credential Dumping with Mimikatz)
 **Simulated enterprise investigation | Microsoft Defender for Endpoint**
 
-> Scope: authorized cyber-range exercise. Findings reflect the original recorded telemetry. The embedded screenshots and original event records have not been independently inspected during this editorial revision.
+> Scope: authorized cyber-range exercise. Findings reflect the original recorded telemetry.
 
 ## Platforms and Languages Leveraged
 - Windows 10 Virtual Machines (Microsoft Azure)
@@ -191,10 +191,6 @@ Recommended follow-up: validate the event chronology; corroborate credential acc
 - **Author Name**: Clay Hickman
 - **Author Contact**: https://www.linkedin.com/in/clay-hickman
 - **Date**: February 28, 2025 (original recorded date; predates some documented events and requires verification)
-
-## Review status
-
-Original laboratory telemetry has not been independently validated during this editorial revision.
 
 ---
 

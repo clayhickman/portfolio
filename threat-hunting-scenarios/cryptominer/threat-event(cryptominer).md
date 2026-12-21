@@ -84,10 +84,6 @@ DeviceRegistryEvents
 - **Author Contact**: https://www.linkedin.com/in/clay-hickman
 - **Date**: March 09, 2025
 
-## Review status
-
-Original laboratory telemetry has not been independently validated during this editorial revision.
-
 ---
 
 ## Additional Notes:

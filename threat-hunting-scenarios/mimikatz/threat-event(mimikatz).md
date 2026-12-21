@@ -71,10 +71,6 @@ DeviceProcessEvents
 - **Author Contact**: https://www.linkedin.com/in/clay-hickman
 - **Date**: February 26, 2025
 
-## Review status
-
-Original laboratory telemetry has not been independently validated during this editorial revision.
-
 ---
 
 ## Related report
