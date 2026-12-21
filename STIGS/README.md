@@ -2,14 +2,14 @@
 
 This folder contains fourteen PowerShell remediation scripts. Each script applies one selected requirement from the Windows 10 Security Technical Implementation Guide (STIG). The Defense Information Systems Agency (DISA) publishes the STIG.
 
-These scripts are lab examples from February 2025. I did not record test results for them, so their verification status is unknown.
+These scripts are lab examples from February 2025, corrected in December 2026. They have no recorded test on a Windows computer.
 
 ## Scripts
 
 | STIG ID | Security control | What the script changes |
 | --- | --- | --- |
 | [WN10-00-000160](./WN10-00-000160.ps1) | Disable the SMBv1 protocol | Windows feature `SMB1Protocol`; registry values `SMB1` and `mrxsmb10\Start` |
-| [WN10-AU-000500](./WN10-AU-000500.ps1) | Set the Application event log size | `MaxSize` = 32768 KB |
+| [WN10-AU-000500](./WN10-AU-000500.ps1) | Set the Application event log size | `MaxSize` = 32768 KB, if the current value is smaller or missing |
 | [WN10-AU-000515](./WN10-AU-000515.ps1) | Limit access to the Application event log | File permissions on `Application.evtx` |
 | [WN10-CC-000005](./WN10-CC-000005.ps1) | Disable the camera on the lock screen | `NoLockScreenCamera` = 1 (only if the script finds a camera) |
 | [WN10-CC-000066](./WN10-CC-000066.ps1) | Include the command line in process creation events | `ProcessCreationIncludeCmdLine_Enabled` = 1 |
@@ -35,11 +35,17 @@ These scripts are lab examples from February 2025. I did not record test results
 
 `WN10-00-000160` needs a restart, and it asks before it restarts the computer. The other scripts do not check if a restart is necessary.
 
-## Known limitations
+## Corrections on 21 December 2026
 
-A code review on 21 December 2026 found these problems. They are not corrected yet.
+A code review found defects in six scripts. Version 1.1 of these scripts corrects them.
 
-- **`WN10-AU-000500`** always writes 32768 KB. If the log size is already larger, the script makes it smaller.
-- **`WN10-00-000160`** uses `New-Item -Force` on registry keys that already exist. This command can replace a key and remove its other values. Do not run this script before you correct this.
-- **`WN10-RG-000005`** reads `FileSystemRights`, but registry access rules use `RegistryRights`. Thus, the script does not correctly identify which permissions to remove.
-- **`WN10-CC-000320`** uses `Test-Path` on a registry value, but this command checks keys. Thus, the final check always reports success.
+| Script | Defect | Correction |
+| --- | --- | --- |
+| `WN10-00-000160` | It could replace two service registry keys and delete their other values. It also ran the change when SMBv1 was already disabled | It creates a key only if the key is missing, and it stops if SMBv1 is disabled |
+| `WN10-AU-000500` | It made a larger log smaller | It keeps a size that already meets the minimum |
+| `WN10-AU-000515` | It did not remove inherited permissions | It stops inheritance before it sets the permissions |
+| `WN10-CC-000005` | It changed the registry even if it found no camera | It makes the change only if it finds a camera |
+| `WN10-CC-000320` | The final check always reported success | The final check reads the value |
+| `WN10-RG-000005` | It read the wrong permission property and used a permission name that is not valid. It also tried to give standard users Read access to `HKLM:\SECURITY`, which holds secrets | It uses the correct property and names, and it gives non-privileged groups no access to `HKLM:\SECURITY`. It reports each hive that it cannot update |
+
+The corrected logic was tested with simulated Windows commands in PowerShell 7.4. The commands that write permissions were not tested. **No script has a recorded test on Windows yet.** Test `WN10-AU-000515` and `WN10-RG-000005` on a VM snapshot first, because they change permissions.

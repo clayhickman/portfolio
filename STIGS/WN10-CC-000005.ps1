@@ -6,8 +6,8 @@
     Author          : Clay Hickman
     GitHub          : github.com/clayhickman
     Date Created    : 2025-02-26
-    Last Modified   : 2025-02-26
-    Version         : 1.0
+    Last Modified   : 2026-12-21
+    Version         : 1.1
     CVEs            : N/A
     Plugin IDs      : N/A
     STIG-ID         : WN10-CC-000005
@@ -18,14 +18,15 @@
     Run from an elevated PowerShell session.
 #>
 
-# Function to check if a camera is present
+# Function to check if a camera is present. Messages use Write-Host so that only
+# the Boolean goes to the output stream and the "if" test below is correct.
 function Check-CameraPresence {
-    $cameras = Get-PnpDevice -Class Camera -Status OK
+    $cameras = Get-PnpDevice -Class Camera -Status OK -ErrorAction SilentlyContinue
     if ($cameras) {
-        Write-Output "Camera detected. Proceeding with registry update..."
+        Write-Host "Camera detected. Proceeding with registry update..."
         return $true
     } else {
-        Write-Output "No camera detected. This STIG is Not Applicable (NA)."
+        Write-Host "No camera detected. This STIG is Not Applicable (NA)."
         return $false
     }
 }

@@ -6,8 +6,8 @@
     Author          : Clay Hickman
     GitHub          : github.com/clayhickman
     Date Created    : 2025-02-26
-    Last Modified   : 2025-02-26
-    Version         : 1.0
+    Last Modified   : 2026-12-21
+    Version         : 1.1
     CVEs            : N/A
     Plugin IDs      : N/A
     STIG-ID         : WN10-AU-000515
@@ -36,9 +36,12 @@ function Set-ApplicationLogPermissions {
         "BUILTIN\Administrators"
     )
 
-    # Remove all current permissions
-    $Acl.Access | ForEach-Object {
-        $Acl.RemoveAccessRule($_)
+    # Stop inheritance and discard inherited permissions. RemoveAccessRule cannot remove them.
+    $Acl.SetAccessRuleProtection($true, $false)
+
+    # Remove all remaining permissions
+    $Acl.Access | Where-Object { -not $_.IsInherited } | ForEach-Object {
+        $Acl.RemoveAccessRule($_) | Out-Null
     }
 
     # Grant Full Control to required accounts
