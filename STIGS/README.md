@@ -4,6 +4,14 @@ A collection of fourteen PowerShell remediation scripts for selected Windows 10 
 
 The collection covers Windows security configuration, legacy protocol restrictions, event-log settings and system policies.
 
+## Testing and validation
+
+I developed and tested the original scripts on Windows endpoints in a laboratory environment. I used Tenable compliance scans to identify security configuration findings, applied the corresponding PowerShell remediation, and rescanned the endpoints to verify that the previously flagged findings were resolved.
+
+The original Tenable scan reports are no longer available. This description records my firsthand testing and validation; it does not include archived scan evidence or claim independent verification.
+
+The December 2026 revisions described below have a separate validation status.
+
 These scripts are laboratory remediation examples. Review each script against the applicable STIG revision, existing system configuration and organizational requirements before deployment.
 
 ## Scripts
@@ -50,4 +58,4 @@ A code review found defects in six scripts. Version 1.1 of these scripts correct
 | `WN10-CC-000320` | The final check always reported success | The final check reads the value |
 | `WN10-RG-000005` | It read the wrong permission property and used a permission name that is not valid. It also tried to give standard users Read access to `HKLM:\SECURITY`, which holds secrets | It uses the correct property and names, and it gives non-privileged groups no access to `HKLM:\SECURITY`. It reports each hive that it cannot update |
 
-The corrected logic was tested with simulated Windows commands in PowerShell 7.4. The commands that write permissions were not tested. **No script has a recorded test on Windows yet.** Test `WN10-AU-000515` and `WN10-RG-000005` on a VM snapshot first, because they change permissions.
+The corrected version 1.1 logic was tested with simulated Windows commands in PowerShell 7.4. The commands that write permissions were not tested as part of that review. Windows regression testing and Tenable rescans are not documented for these revised versions. This limitation applies to the December 2026 changes, not to the original scripts, which were tested on Windows and validated through Tenable rescans. Test `WN10-AU-000515` and `WN10-RG-000005` on a VM snapshot first, because they change permissions.

@@ -52,9 +52,9 @@ Authorized cyber-range investigations using Microsoft Defender for Endpoint and 
 - [Credential access investigation](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
 - [Simulated cryptomining investigation](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): Correlation of file, process, registry and network telemetry to investigate mining-like behavior and persistence.
 
-## Windows security hardening
+## Windows security hardening and compliance automation
 
-[DISA STIG remediation scripts](./STIGS/): A collection of PowerShell scripts that implement selected Windows 10 security configuration requirements, including legacy protocol restrictions, event-log configuration and execution controls.
+[DISA STIG remediation scripts](./STIGS/): Developed fourteen PowerShell remediation scripts for selected Windows 10 STIG requirements, including legacy protocol restrictions, event-log configuration and execution controls. Tested the original scripts on Windows and used Tenable compliance rescans to verify resolution of previously flagged security findings.
 
 ## Technical competencies
 
@@ -63,6 +63,7 @@ Authorized cyber-range investigations using Microsoft Defender for Endpoint and 
 | Security operations | LimaCharlie EDR, Microsoft Defender for Endpoint, KQL, Windows event logs, MITRE ATT&CK |
 | Detection engineering | Sigma, pySigma, LimaCharlie D&R, GitHub Actions, generated SPL and ES\|QL |
 | Agentic security | Claude Code, MCP, tool-access restrictions, least-privilege identities, automated triage |
+| Vulnerability management and compliance | Tenable, DISA STIG, PowerShell remediation, compliance rescans |
 | Infrastructure | Linux, KVM/QEMU, libvirt, Btrfs, systemd, nftables, UFW, WireGuard, Azure |
 | Automation | Python, PowerShell, Bash, Git |
 
