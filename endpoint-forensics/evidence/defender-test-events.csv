@@ -1,0 +1,10 @@
+timestamp_as_printed,event_id,detection_name,path_category,action,action_status,error_code,present_in_package_01,present_in_package_02
+2025-02-08T20:25:32,1116,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,,,,1,1
+2025-02-08T20:25:37,1116,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,,,,1,1
+2025-02-08T20:25:55,1117,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,Quarantine,No additional actions required,0x00000000,1,1
+2025-02-08T22:39:42,1116,Virus:DOS/EICAR_Test_File,USER_PROFILE/big-malware.exe,,,,0,1
+2025-02-08T22:40:11,1117,Virus:DOS/EICAR_Test_File,USER_PROFILE/big-malware.exe,Quarantine,No additional actions required,0x00000000,0,1
+2025-02-09T00:25:20,1116,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,,,,0,1
+2025-02-09T00:25:43,1117,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,Quarantine,No additional actions required,0x00000000,0,1
+2025-02-09T04:25:34,1116,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,,,,0,1
+2025-02-09T04:26:04,1117,Virus:DOS/EICAR_Test_File,PROGRAMDATA/EICAR.txt,Quarantine,No additional actions required,0x00000000,0,1

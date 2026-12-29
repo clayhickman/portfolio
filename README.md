@@ -52,6 +52,10 @@ Authorized cyber-range investigations using Microsoft Defender for Endpoint and 
 - [Credential access investigation](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
 - [Simulated cryptomining investigation](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): Correlation of file, process, registry and network telemetry to investigate mining-like behavior and persistence.
 
+## Endpoint forensics and detection validation
+
+- **[Windows endpoint forensic case study](./endpoint-forensics/):** Retrospective analysis of two MDE investigation packages collected during my Log(N) Pacific internship. Compared 19,100 Windows Security event records, identified 147 failed network logons and verified four recorded EICAR quarantine actions. Includes sanitized evidence, reproducible Python extraction and a clear distinction between suspicious activity, test responses and unverified compromise. Analysis and documentation were developed with AI assistance.
+
 ## Vulnerability management and Windows security hardening
 
 - **[Windows vulnerability management case study](./vulnerability-management/):** Four Tenable reports document an 82.8% reduction in non-informational findings on a Windows lab asset (29 to 5), with critical and high-severity findings reduced from 11 to zero. Includes the redacted reports, plugin-level comparison and remaining findings.
@@ -64,6 +68,7 @@ Authorized cyber-range investigations using Microsoft Defender for Endpoint and 
 | Security operations | LimaCharlie EDR, Microsoft Defender for Endpoint, KQL, Windows event logs, MITRE ATT&CK |
 | Detection engineering | Sigma, pySigma, LimaCharlie D&R, GitHub Actions, generated SPL and ES\|QL |
 | Agentic security | Claude Code, MCP, tool-access restrictions, least-privilege identities, automated triage |
+| Endpoint forensics | MDE investigation packages, EVTX, Windows artifact analysis, Python |
 | Vulnerability management and compliance | Tenable, DISA STIG, PowerShell remediation, vulnerability rescans |
 | Infrastructure | Linux, KVM/QEMU, libvirt, Btrfs, systemd, nftables, UFW, WireGuard, Azure |
 | Automation | Python, PowerShell, Bash, Git |
