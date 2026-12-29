@@ -6,9 +6,9 @@ The collection covers Windows security configuration, legacy protocol restrictio
 
 ## Testing and validation
 
-I developed and tested the original scripts on Windows endpoints in a laboratory environment. I used Tenable compliance scans to identify security configuration findings, applied the corresponding PowerShell remediation, and rescanned the endpoints to verify that the previously flagged findings were resolved.
+I developed and tested the original scripts on Windows endpoints in a laboratory environment. I used Tenable scans to identify security configuration findings, applied the corresponding PowerShell remediation, and rescanned the endpoints to verify that the previously flagged findings were resolved.
 
-The original Tenable scan reports are no longer available. This description records my firsthand testing and validation; it does not include archived scan evidence or claim independent verification.
+Four archived Tenable Vulnerability Management reports from 7 February 2025 are now available in the [Windows vulnerability management case study](../vulnerability-management/). The reports document an 82.8% reduction in non-informational findings on one Windows lab asset (29 to 5) and a reduction in critical and high-severity findings from 11 to zero. They do not identify the remediation action for each finding or establish compliance with individual STIG controls. The script-testing description above records my firsthand validation, not independent verification of every control.
 
 The December 2026 revisions described below have a separate validation status.
 

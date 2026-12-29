@@ -52,9 +52,10 @@ Authorized cyber-range investigations using Microsoft Defender for Endpoint and 
 - [Credential access investigation](./threat-hunting-scenarios/mimikatz/threat-report%28mimikatz%29.md): Analysis of suspicious executable activity, attempted data transfer and possible anti-forensic activity.
 - [Simulated cryptomining investigation](./threat-hunting-scenarios/cryptominer/threat-report%28cryptominer%29.md): Correlation of file, process, registry and network telemetry to investigate mining-like behavior and persistence.
 
-## Windows security hardening and compliance automation
+## Vulnerability management and Windows security hardening
 
-[DISA STIG remediation scripts](./STIGS/): Developed fourteen PowerShell remediation scripts for selected Windows 10 STIG requirements, including legacy protocol restrictions, event-log configuration and execution controls. Tested the original scripts on Windows and used Tenable compliance rescans to verify resolution of previously flagged security findings.
+- **[Windows vulnerability management case study](./vulnerability-management/):** Four Tenable reports document an 82.8% reduction in non-informational findings on a Windows lab asset (29 to 5), with critical and high-severity findings reduced from 11 to zero. Includes the redacted reports, plugin-level comparison and remaining findings.
+- **[DISA STIG remediation scripts](./STIGS/):** Fourteen PowerShell scripts for selected Windows 10 STIG requirements, including legacy protocol restrictions, event-log configuration and execution controls. Tested the original scripts on Windows and used Tenable rescans to verify remediation of previously flagged findings. The recovered vulnerability reports document assessment and remediation results, but do not provide per-script STIG compliance evidence.
 
 ## Technical competencies
 
@@ -63,7 +64,7 @@ Authorized cyber-range investigations using Microsoft Defender for Endpoint and 
 | Security operations | LimaCharlie EDR, Microsoft Defender for Endpoint, KQL, Windows event logs, MITRE ATT&CK |
 | Detection engineering | Sigma, pySigma, LimaCharlie D&R, GitHub Actions, generated SPL and ES\|QL |
 | Agentic security | Claude Code, MCP, tool-access restrictions, least-privilege identities, automated triage |
-| Vulnerability management and compliance | Tenable, DISA STIG, PowerShell remediation, compliance rescans |
+| Vulnerability management and compliance | Tenable, DISA STIG, PowerShell remediation, vulnerability rescans |
 | Infrastructure | Linux, KVM/QEMU, libvirt, Btrfs, systemd, nftables, UFW, WireGuard, Azure |
 | Automation | Python, PowerShell, Bash, Git |
 
